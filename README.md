@@ -11,7 +11,7 @@ One unified native application for all three Pokémon Stadium N64 games (includi
 | Pokémon Stadium | `games/Kyujo` | Pokémon Stadium (USA) — **Rev 0, Rev 1, or Rev 2** |
 | Pokémon Stadium 2 | `games/kyujo2` | Pokémon Stadium 2 (USA) |
 
-This repository is **completely standalone** — the port sources for all three games live in `games/`, so it does **not** require any individual Kyujo GitHub repositories or releases to exist. Nothing from the games or their decompilations is stored here; your own game files provide the ROM assets at runtime and the pinned upstream decompilations are fetched automatically when building.
+This repository is **completely standalone** — Nothing from the games or their decompilations is stored here; your own game files provide the ROM assets at runtime and the pinned upstream decompilations are fetched automatically when building.
 
 > **Not affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc. or The Pokémon Company.** See [`NOTICE.md`](NOTICE.md).
 
