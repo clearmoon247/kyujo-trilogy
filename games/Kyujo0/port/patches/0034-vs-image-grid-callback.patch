@@ -1,0 +1,22 @@
+Port patch 0034 - give the VS image grid callback its renderer signature
+ImageGrid_GeoCallback fell through without returning a value. Clang lowered that undefined behavior to a WebAssembly unreachable instruction, which the VS scene hit while loading its layouts after team confirmation.
+The function now matches GraphNodeCallback. On the draw pass, it assigns the image display list and returns its address, which the original code leaves in the result register. It returns zero for other events.
+
+--- a/src/game_state.c
++++ b/src/game_state.c
+@@ -932,14 sha256=2fd9fe4b9c2c7c0274d79add553e6f93371305749631d0b589d819e72cf58d4a @@
+=3
+-8
++s32 ImageGrid_GeoCallback(s32 stage, GraphNode* node) {
++    s32 displayList;
++
++    if (stage != 2) {
++        return 0;
++    }
++
++    displayList = sImageGridDisplayList;
++    if (displayList != 0) {
++        ((GeoDisplayListNode*)node)->displayList = (Gfx*)displayList;
++    }
++    return displayList;
+=3

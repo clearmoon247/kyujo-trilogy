@@ -1,0 +1,533 @@
+Pokemon Stadium Trilogy: Kyujo can be built for any of the three US releases of Pokemon Stadium (KYUJO_ROM_VERSION = us, us_rev1 or us_rev2;
+tools/native/romversion.py). The decomp builds all three from the same C sources; the build takes that release's defines, ROM layout and
+symbol addresses (the decomp's yamls/<version>, linker_scripts/<version>, added to the manifest), and the program accepts that release's
+cartridge. The host's few addresses in the console's machine code (the GB Tower's Game Boy core, rmonPrintf) come from the same files.
+
+diff --git a/tools/native/compile_decomp.py b/tools/native/compile_decomp.py
+--- a/tools/native/compile_decomp.py
++++ b/tools/native/compile_decomp.py
+@@ -53,17 +53,17 @@
+ import targets  # noqa: E402
+ import be_memory  # noqa: E402
+ import ir_sizes  # noqa: E402
++import romversion  # noqa: E402
+ 
+ # Defines taken from the decomp Makefile (BUILD_DEFINES, COMMON_DEFINES, RELEASE_DEFINES, GBI_DEFINES, C_DEFINES, MIPS_BUILTIN_DEFS).
+-DEFINES = [
+-    "VERSION_US=1",
++DEFINES = romversion.DEFINES + [
+     "_MIPS_SZLONG=32", "NDEBUG", "_FINALROM", "N_MICRO", "F3DEX_GBI_2",
+     "BUILD_VERSION=VERSION_I_P",          # LIBULTRA_DEFINES: ULTRALIB_VERSION is I_P in the Makefile
+     "LANGUAGE_C", "_LANGUAGE_C",
+     "MIPSEB", "_MIPS_FPSET=16", "_MIPS_ISA=2", "_ABIO32=1", "_MIPS_SIM=_ABIO32", "_MIPS_SZINT=32", "_MIPS_SZPTR=32",
+ ]
+ # Include directories from the decomp Makefile (IINC). "-I <dir of the file>" is added per file, as the Makefile does.
+-INCLUDES = ["include", "src", "src/libnaudio", "assets/us", ".", "lib/ultralib/include", "lib/ultralib/include/PR",
++INCLUDES = ["include", "src", "src/libnaudio", "assets/" + romversion.VERSION, ".", "lib/ultralib/include", "lib/ultralib/include/PR",
+             "lib/ultralib/include/ido"]
+ # lib/ultralib is built by its own Makefile (target libultra_rom, version I_P): CPPFLAGS and IINC from Makefile and Makefile.ido,
+ # plus the IDO compiler's predefined macros (LANGUAGE_C, MIPSEB, ...), which clang must be told explicitly.
+@@ -126,7 +126,7 @@
+     it to put an overlay's variables in the console's order (be_memory.order_fragment_globals)."""
+     if decomp not in _SYMBOL_ADDRESSES:
+         found = {}
+-        for path in sorted(glob.glob(os.path.join(decomp, "linker_scripts", "us", "symbol_addrs*.txt"))):
++        for path in sorted(glob.glob(os.path.join(decomp, "linker_scripts", romversion.VERSION, "symbol_addrs*.txt"))):
+             for line in open(path):
+                 m = re.match(r"^(\w+)\s*=\s*(0x[0-9A-Fa-f]+);", line.strip())
+                 if m:
+@@ -287,7 +287,9 @@
+                 known_addresses = dict(symbol_addresses(decomp))
+                 for alias_name, alias_target, alias_offset in aliases:
+                     am = re.fullmatch(r"D_([0-9A-Fa-f]{8})", alias_name)
+-                    if am:
++                    if alias_name in known_addresses:             # the release's documented address (outside `us` the name is not the address)
++                        known_addresses.setdefault(alias_target, known_addresses[alias_name] - alias_offset)
++                    elif am:
+                         known_addresses.setdefault(alias_target, int(am.group(1), 16) - alias_offset)
+                 new_text, stats = be_memory.transform(ir_text, rel if not os.path.isabs(rel) else os.path.basename(rel), allow,
+                                                           preempt=not os.path.isabs(rel),   # scheduling points: decomp sources only, not this port's hardware model
+diff --git a/tools/native/romlayout.py b/tools/native/romlayout.py
+--- a/tools/native/romlayout.py
++++ b/tools/native/romlayout.py
+@@ -17,6 +17,9 @@
+ import os
+ import re
+ import sys
++
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import romversion  # noqa: E402
+ 
+ # `- name: foo`, `type: code`, `start: 0x1000`, `vram: 0x80000400`, `subsegments:`
+ SEG_KEY = re.compile(r"^\s{2,4}(?:-\s+)?(type|start|vram):\s*(.*?)\s*(#.*)?$")      # the only segment keys this module needs
+@@ -87,6 +90,8 @@
+         subs = [s for s in seg["subs"] if s["type"] not in ("pad",)]
+         for i, sub in enumerate(subs):
+             nm = basename_of(sub["name"]) or "_%X" % sub["start"]
++            if nm[0].isdigit():              # a name that is a first-release offset (Rev 1 / Rev 2 layouts: `[0x5C8CB0, bin, 5C7A70]`): a C name cannot start with a digit, the symbols are `_5C7A70_...`
++                nm = "_" + nm
+             end = subs[i + 1]["start"] if i + 1 < len(subs) else nxt_seg
+             out.setdefault(nm + "_ROM_START", sub["start"])
+             if end is not None:
+@@ -99,7 +104,7 @@
+        The one other shape that occurs, `name = other + 0xN;`, is evaluated when `other` is documented or in `derived`; a line
+        whose `other` is unknown is reported by name rather than guessed."""
+     defs, exprs = {}, {}
+-    for f in sorted(glob.glob(os.path.join(decomp, "linker_scripts", "us", "*"))):
++    for f in sorted(glob.glob(os.path.join(decomp, "linker_scripts", romversion.VERSION, "*"))):
+         with open(f, errors="replace") as fh:
+             for line in fh:
+                 m = re.match(r"\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+)\s*;", line)
+@@ -121,7 +126,7 @@
+ 
+ def check(decomp):
+     """Compares derived values with the explicit ones. Returns (agree, disagree_list, derived_only_count)."""
+-    segs = parse_rom_yaml(os.path.join(decomp, "yamls", "us", "rom.yaml"))
++    segs = parse_rom_yaml(os.path.join(decomp, "yamls", romversion.VERSION, "rom.yaml"))
+     derived = derive_rom_symbols(segs)
+     documented = read_documented(decomp)
+     rom_like = {k: v for k, v in documented.items() if re.search(r"_ROM_(START|END)$|_TEXT_START$", k)}
+diff --git a/tools/native/gen_platform_symbols.py b/tools/native/gen_platform_symbols.py
+--- a/tools/native/gen_platform_symbols.py
++++ b/tools/native/gen_platform_symbols.py
+@@ -62,6 +62,7 @@
+ import compile_decomp  # noqa: E402  (only for fragment_dirs: the numbering of the code overlays' variable sections)
+ import proc  # noqa: E402
+ import romlayout  # noqa: E402
++import romversion  # noqa: E402
+ import symbols    # noqa: E402
+ import targets    # noqa: E402
+ 
+@@ -135,12 +136,14 @@
+     return names
+ 
+ 
+-def sized_data_symbols(objs, prefix, skip):
++def sized_data_symbols(objs, prefix, skip, documented=None):
+     """Data variables of the port's own objects whose name carries their console address (the decomp's `D_80073230` convention).
+     Returns [(vram, size, name, object path)]. `skip`: names of IR aliases (they are not variables of their own).
+     Sizes come from the sidecar `<object>.sizes.json` that compile_decomp.py writes from the IR (COFF objects of the Windows target carry
+     no sizes, so nm cannot be used for both targets). For ELF objects the numbers are also compared with `llvm-nm -S`: a difference means
+-    the IR size computation (ir_sizes.py) is wrong, and the build stops."""
++    the IR size computation (ir_sizes.py) is wrong, and the build stops.
++    `documented` ({name: address} of the release being built): outside the first release the name is a name, not the address (Rev 2 places
++    D_8006FF00 at 0x80070040), so the release's documented address is used when there is one."""
+     found = []
+     pat = re.compile(r"^(.*): ([0-9a-fA-F]+) ([0-9a-fA-F]+) ([dDbBrR]) %sD_(8[0-9A-Fa-f]{7})$" % re.escape(prefix))
+     nm_sizes = {}                                        # (object path, name) -> size, ELF only
+@@ -161,7 +164,7 @@
+             if nm_sizes and nm_sizes.get((o, name), size) != size:
+                 sys.exit("gen_platform_symbols: size of %s in %s: IR says %d, nm says %d (tools/native/ir_sizes.py disagrees with the linker)"
+                          % (name, o, size, nm_sizes[(o, name)]))
+-            found.append((int(name[2:], 16), size, name, o))
++            found.append(((documented or {}).get(name, int(name[2:], 16)), size, name, o))
+     return found
+ 
+ 
+@@ -254,7 +257,7 @@
+     # variable (see compile_decomp.alias_ir). Otherwise it would name a raw copy of the ROM's data, whose pointers are console addresses.
+     # The plan is derived from the symbol's documented address, so it is the same whether or not the aliases already exist.
+     earlier_aliases = alias_names_of(objs)                            # made by an earlier run: not variables of the game's own
+-    sized = sized_data_symbols(objs, prefix, earlier_aliases)
++    sized = sized_data_symbols(objs, prefix, earlier_aliases, documented)
+     sized_names = {n for _, _, n, _ in sized}
+     candidates = dict(image_aliases)                                  # symbol -> offset in the main image, still unresolved
+     for sym in NAMED_SHIFTS:                                          # overlay-address ones: the offset is not used (NAMED_SHIFTS gives the place)
+@@ -289,7 +292,7 @@
+             continue
+         if sym in DOCUMENTED_SHIFTS:
+             target, evidence = DOCUMENTED_SHIFTS[sym]
+-            ld = open(os.path.join(args.decomp, "linker_scripts", "us", "undefined_syms.ld"), errors="replace").read()
++            ld = open(os.path.join(args.decomp, "linker_scripts", romversion.VERSION, "undefined_syms.ld"), errors="replace").read()
+             if evidence not in ld:
+                 sys.exit("linker_scripts/us/undefined_syms.ld no longer says: %s" % evidence)
+             hit = [x for x in sized if x[2] == target]
+@@ -352,15 +355,30 @@
+             f.write("unsigned char %s[0x%X] __attribute__((aligned(16))); /* PLACEHOLDER: %s */\n" % (sym, PLACEHOLDER_BYTES, why))
+     # ---- the table of overlay functions -----------------------------------------------------------------------------------------
+     frag_funcs, frag_ambiguous, frag_undefined = {}, {}, []
++    _port_functions = []
++    def port_functions():
++        """Names the port's objects define as functions (llvm-nm type T), read once when needed."""
++        if not _port_functions:
++            names = set()
++            for i in range(0, len(objs), 200):
++                out = proc.run(["llvm-nm", "--defined-only", "--extern-only"] + objs[i:i + 200], capture_output=True, text=True).stdout
++                for line in out.splitlines():
++                    parts = line.split()
++                    if len(parts) >= 2 and parts[-2] in ("T", "t"):
++                        names.add(parts[-1][len(prefix):] if prefix and parts[-1].startswith(prefix) else parts[-1])
++            _port_functions.append(names)
++        return _port_functions[0]
+     candidates = {}                               # name -> overlay address
+     for name in defined_by:
+         m = re.fullmatch(r"func_(8[1-9A-F][0-9A-F]{6})", name)
+         if m:
+             candidates[name] = int(m.group(1), 16)
+-    for path in sorted(glob.glob(os.path.join(args.decomp, "linker_scripts", "us", "symbol_addrs*.txt"))):
++    for path in sorted(glob.glob(os.path.join(args.decomp, "linker_scripts", romversion.VERSION, "symbol_addrs*.txt"))):
+         for line in open(path):
+             m = re.match(r"^(\w+)\s*=\s*(0x[0-9A-Fa-f]+);\s*//(.*)$", line.strip())
+             if m and "type:func" in m.group(3) and 0x81000000 <= int(m.group(2), 16) < 0x90000000:
++                if romversion.VERSION != "us" and m.group(1) not in port_functions():
++                    continue                      # data: us_rev2's generated list (symbol_addrs_version.txt) labels every symbol of a code segment type:func
+                 if m.group(1) in defined_by:
+                     candidates[m.group(1)] = int(m.group(2), 16)
+                 else:
+@@ -385,18 +403,28 @@
+                 "const unsigned int gHostPoolBytes = 0x%X;\n" % pool)
+     # ---- where each overlay's variables are (see be_memory.assign_fragment_section) -------------------------------------------------
+     frag_dirs = compile_decomp.fragment_dirs(args.tree or args.decomp)      # the tree holds exactly the manifest's files
+-    dir_bases = {}                                # overlay number -> the link bases (address & 0xFFF00000) of its functions
++    dir_votes = {}                                # overlay number -> {link base (address & 0xFFF00000) of one of its functions: how many}
+     for name, addr in candidates.items():
+         for o in defined_by.get(name, []):
+             b = os.path.basename(o)
+             for idx, d in sorted(enumerate(frag_dirs), key=lambda x: -len(x[1])):
+                 if b.startswith("src_fragments_%s_" % d):
+-                    dir_bases.setdefault(idx, set()).add(addr & 0xFFF00000)
++                    votes = dir_votes.setdefault(idx, {})
++                    votes[addr & 0xFFF00000] = votes.get(addr & 0xFFF00000, 0) + 1
+                     break
+-    for idx, bases in sorted(dir_bases.items()):
+-        if len(bases) != 1:
+-            sys.exit("fragment directory %s has functions at several overlay bases (%s); the variable reset cannot tell which load is which"
+-                     % (frag_dirs[idx], ", ".join("0x%08X" % x for x in sorted(bases))))
++    dir_bases = {}                                # overlay number -> {its link base}
++    for idx, votes in sorted(dir_votes.items()):
++        best = max(sorted(votes), key=lambda x: votes[x])
++        if len(votes) != 1:
++            # Pokemon Stadium Trilogy: the decomp's documentation of a release can disagree within one overlay (us_rev2: the unused
++            # minigame_sample2_viewer has its named functions documented at 0x828xxxxx and two func_829xxxxx names at 0x829xxxxx). The base most of
++            # its functions agree on is taken; with a tie, the first release's rule (one base only) would have stopped here as before.
++            if sorted(votes.values())[-1] == sorted(votes.values())[-2]:
++                sys.exit("fragment directory %s has functions at several overlay bases (%s); the variable reset cannot tell which load is which"
++                         % (frag_dirs[idx], ", ".join("0x%08X" % x for x in sorted(votes))))
++            print("     note: fragment directory %s: functions documented at %s; its variables go with 0x%08X (most of them)"
++                  % (frag_dirs[idx], ", ".join("0x%08X (%d)" % (x, votes[x]) for x in sorted(votes)), best))
++        dir_bases[idx] = {best}
+     # Several directories can share one link base (different overlays loaded one after the other into the same slot: the console never has
+     # two of them in memory at once). host_fragment.c resets every entry of the base that is being loaded.
+     with open(os.path.join(args.out, "fragment_data.c"), "w") as f:
+diff --git a/tools/native/srctree.py b/tools/native/srctree.py
+--- a/tools/native/srctree.py
++++ b/tools/native/srctree.py
+@@ -41,16 +41,17 @@
+ HERE = os.path.dirname(os.path.abspath(__file__))
+ sys.path.insert(0, HERE)
+ import patchapply  # noqa: E402
++import romversion  # noqa: E402
+ 
+ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+ DEFAULT_MANIFEST = os.path.join(REPO, "port", "decomp-manifest.txt")
+ 
+ # Directories (relative to the decomp root) copied into the tree: everything the compiler reads. Nothing outside the manifest is copied.
+ # linker_scripts/us: the documented symbol addresses (symbol_addrs*.txt), which be_memory.py uses to order an overlay's variables.
+-COPY_DIRS = ["src", "include", "lib/ultralib/include", "lib/ultralib/src", "linker_scripts/us"]
++COPY_DIRS = ["src", "include", "lib/ultralib/include", "lib/ultralib/src", "linker_scripts/" + romversion.VERSION]
+ # Files the build reads straight from the decomp (not through the tree), besides COPY_DIRS: the ROM layout (romlayout.py) and the
+ # Japanese symbol list (gen_platform_symbols.py cross-checks addresses with it).
+-EXTRA_FILES = ["yamls/us/rom.yaml", "linker_scripts/jp/symbol_addrs.txt"]
++EXTRA_FILES = ["yamls/%s/rom.yaml" % romversion.VERSION, "linker_scripts/jp/symbol_addrs.txt"]
+ 
+ 
+ class SourceError(Exception):
+diff --git a/tools/native/be_memory.py b/tools/native/be_memory.py
+--- a/tools/native/be_memory.py
++++ b/tools/native/be_memory.py
+@@ -416,6 +416,12 @@
+     Known from the name when the decomp calls the variable `D_<address>` (or a function-local static `<function>.D_<address>`), and
+     otherwise from `symbol_addresses` ({name: address}, the decomp's documented symbols), looked up by the whole name and by the part after
+     the last dot (a function-local static `osGbSetNextBuffer.hdwrBugFlag` is documented as `hdwrBugFlag`)."""
++    m = _GLOBAL_NAME.match(line)
++    if m and symbol_addresses:                       # the release's documented address first (outside `us` a D_<address> name is not the address)
++        name = m.group(1)
++        for candidate in (name, name.rsplit(".", 1)[-1]):
++            if candidate in symbol_addresses:
++                return symbol_addresses[candidate]
+     m = _CONSOLE_ADDR.match(line)
+     if m:
+         return int(m.group(1), 16)
+diff --git a/tools/native/build_native.py b/tools/native/build_native.py
+--- a/tools/native/build_native.py
++++ b/tools/native/build_native.py
+@@ -33,6 +33,7 @@
+ HERE = os.path.dirname(os.path.abspath(__file__))
+ sys.path.insert(0, HERE)
+ import compile_decomp  # noqa: E402
++import romversion  # noqa: E402
+ import proc  # noqa: E402
+ import srctree         # noqa: E402
+ import winres          # noqa: E402
+@@ -295,7 +296,8 @@
+     # 4. host-side platform code ---------------------------------------------------------------------------------------------------
+     os.makedirs(host_obj, exist_ok=True)
+     host_flags = targets.host_include_flags(args.profile, args.sysroot) + t["cflags"] + \
+-        ["-std=gnu11", "-Wall", "-Wextra", "-g", "-" + args.host_opt, "-fno-strict-aliasing", "-I" + os.path.join(REPO, "src", "platform")] + ["-D" + d for d in args.define]
++        ["-std=gnu11", "-Wall", "-Wextra", "-g", "-" + args.host_opt, "-fno-strict-aliasing", "-I" + os.path.join(REPO, "src", "platform")] + ["-D" + d for d in args.define] + \
++        ["-D" + d for d in romversion.host_defines(decomp)]                       # the release it is built for (KYUJO_ROM_VERSION)
+     # the renderer (RSP display-list interpreter, software RDP, video output) is host-side code too
+     host_sources = sorted(glob.glob(os.path.join(REPO, "src", "platform", "*.c")) + glob.glob(os.path.join(REPO, "src", "render", "*.c")) +
+                           glob.glob(os.path.join(REPO, "src", "rsp", "*.c")))
+@@ -340,8 +342,10 @@
+     # generator runs again so that its output reflects the objects as they now are.
+     plan = json.load(open(os.path.join(gen_dir, "alias_plan.json")))
+     by_object = {os.path.basename(compile_decomp.object_path(game_obj, f)): f for f in files}
++    stale_aliased = [os.path.basename(p)[:-len(".aliases.json")] for p in sorted(glob.glob(os.path.join(game_obj, "*.o.aliases.json")))]
+     rebuilt_any = False
+-    for obj_name, aliases in sorted(plan.items()):
++    for obj_name in sorted(set(plan) | {n for n in stale_aliased if n in by_object}):
++        aliases = plan.get(obj_name, [])
+         rel = by_object[obj_name]
+         obj = os.path.join(game_obj, obj_name)
+         before = os.path.getmtime(obj)
+diff --git a/tools/native/build_shell.py b/tools/native/build_shell.py
+--- a/tools/native/build_shell.py
++++ b/tools/native/build_shell.py
+@@ -24,6 +24,8 @@
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
++sys.path.insert(0, HERE)
++import romversion  # noqa: E402  (the release the core was built for: the shell recognises rmonPrintf in its machine code)
+ 
+ 
+ def read_version():
+@@ -174,7 +176,7 @@
+         sdl_inc = ["-I" + a.sdl_include] if a.sdl_include else []
+     flags = ["-" + a.opt, "-g0", "-DWASM_RT_USE_MMAP=0", "-DWASM_RT_MEMCHECK_BOUNDS_CHECK=1", "-I" + gen, "-I" + rt,
+              "-I" + os.path.join(REPO, "shell", "core"), "-I" + os.path.join(REPO, "src", "render"), "-I" + os.path.join(REPO, "src", "platform"),
+-             "-DRDP_SHELL_NATIVE", quiet] + arch
++             "-DRDP_SHELL_NATIVE", quiet] + arch + ["-D" + d for d in romversion.host_defines(os.environ.get("KYUJO_DECOMP") or os.path.join(REPO, "ext", "decomp"))]
+     if a.front == "sdl":
+         flags += sdl_inc
+     if a.gpu or a.front == "sdl":
+diff --git a/src/platform/host_rom.c b/src/platform/host_rom.c
+--- a/src/platform/host_rom.c
++++ b/src/platform/host_rom.c
+@@ -18,8 +18,16 @@
+ 
+ #include "platform.h"
+ 
+-/* Copied from the decomp: yamls/us/header.yaml, key `sha1`. */
++/* Copied from the decomp: yamls/<version>/header.yaml, key `sha1`. The build sets it for the release it is made for (tools/native/romversion.py:
++ * KYUJO_ROM_VERSION = us, us_rev1 or us_rev2); without it, the first release. */
++#ifdef KYUJO_ROM_SHA1
++#define EXPECTED_SHA1 KYUJO_ROM_SHA1
++#else
+ #define EXPECTED_SHA1 "ed7bef5a306f88c0a6e96b15e71fee2ef32058f3"
++#endif
++#ifndef KYUJO_ROM_LABEL
++#define KYUJO_ROM_LABEL "USA"
++#endif
+ 
+ /* Largest cartridge the format allows for this game's era; guards against reading an unrelated huge file into memory. */
+ #define MAX_ROM_BYTES (64u * 1024u * 1024u)
+@@ -123,7 +131,7 @@
+     sha1_hex(rom, (size_t)size, digest);
+     if (strcmp(digest, EXPECTED_SHA1) != 0) {
+         free(rom);
+-        snprintf(msg, sizeof msg, "this is not the supported ROM (Pokemon Stadium, USA): SHA-1 is %s, expected %s", digest, EXPECTED_SHA1);
++        snprintf(msg, sizeof msg, "this is not the ROM this program was built for (Pokemon Stadium, " KYUJO_ROM_LABEL "): SHA-1 is %s, expected %s", digest, EXPECTED_SHA1);
+         return msg;
+     }
+     *out = rom;
+diff --git a/src/platform/host_gbemu.c b/src/platform/host_gbemu.c
+--- a/src/platform/host_gbemu.c
++++ b/src/platform/host_gbemu.c
+@@ -24,6 +24,18 @@
+ 
+ #include "platform.h"
+ 
++/* The Game Boy core's entry points in the release the program is built for (linker_scripts/<version>/symbol_addrs_code.txt; the build passes
++ * them, tools/native/romversion.py). The defaults are the first release's. */
++#ifndef KYUJO_GBCPU_INIT_TABLES
++#define KYUJO_GBCPU_INIT_TABLES 0x812096A0u
++#endif
++#ifndef KYUJO_GBEMU_INIT_CONTEXT
++#define KYUJO_GBEMU_INIT_CONTEXT 0x81209870u
++#endif
++#ifndef KYUJO_GBCPU_EXECUTE
++#define KYUJO_GBCPU_EXECUTE 0x81209EB4u
++#endif
++
+ /* The first instruction of each of these functions is `addiu sp, sp, -N` (0x27BDxxxx), as read from the ROM. Checked before running so that
+  * a wrong address (another ROM version, or the fragment not loaded) cannot make the interpreter execute data. */
+ static unsigned int entry_of(unsigned int link_addr, const char *name)
+@@ -48,7 +60,7 @@
+ {
+     gHostMipsWatchBase = (unsigned long)emu;
+     host_mips_flush();
+-    host_mips_call(entry_of(0x812096A0u, "GbCpu_InitOpcodeTables"), (unsigned int)(unsigned long)emu, (unsigned int)(unsigned long)tables, 0, 0);
++    host_mips_call(entry_of(KYUJO_GBCPU_INIT_TABLES, "GbCpu_InitOpcodeTables"), (unsigned int)(unsigned long)emu, (unsigned int)(unsigned long)tables, 0, 0);
+ }
+ 
+ /* Development aid: KYUJO_GBEMU_DUMP=<file> writes the loaded fragment's memory (link addresses 0x81200000-0x81230000, as the game
+@@ -77,7 +89,7 @@
+     sQuickLoad = 0;
+     gHostMipsWatchBase = (unsigned long)emu;
+     host_mips_flush();
+-    host_mips_call(entry_of(0x81209870u, "GbEmu_InitContext"), (unsigned int)(unsigned long)emu, 0, 0, 0);
++    host_mips_call(entry_of(KYUJO_GBEMU_INIT_CONTEXT, "GbEmu_InitContext"), (unsigned int)(unsigned long)emu, 0, 0, 0);
+ }
+ 
+ /* Development trace: KYUJO_GBEMU_TRACE=<n> prints the Game Boy CPU's registers (as the core saves them in the emulator state at the end
+@@ -181,7 +193,7 @@
+         if (slow < 0) { const char *e = getenv("KYUJO_GBEMU_SLOW_US"); slow = e ? atoi(e) : 0; }
+         if (slow > 0) { unsigned long long t0 = host_now_ns(); while (host_now_ns() - t0 < (unsigned long long)slow * 1000ULL) {} }
+     }
+-    result = (int)host_mips_call(entry_of(0x81209EB4u, "GbCpu_Execute"), (unsigned int)(unsigned long)emu, (unsigned int)cycles, 0, 0);
++    result = (int)host_mips_call(entry_of(KYUJO_GBCPU_EXECUTE, "GbCpu_Execute"), (unsigned int)(unsigned long)emu, (unsigned int)cycles, 0, 0);
+     if (traced) {
+         fprintf(stderr, "gbemu: Execute returned 0x%08X; regs %04X %04X %04X %04X, budget field %04X\n", (unsigned int)result, be16_at(m + 0x53E4),
+                 be16_at(m + 0x53E6), be16_at(m + 0x53E8), be16_at(m + 0x53EA), be16_at(m + 0x53DE));
+diff --git a/src/platform/host_mips.c b/src/platform/host_mips.c
+--- a/src/platform/host_mips.c
++++ b/src/platform/host_mips.c
+@@ -291,7 +291,10 @@
+ 
+ /* main-program functions that interpreted code may call, by the console's physical address (the `jal` field of code that the loader
+  * does not relocate). Only functions whose behaviour is known are listed. */
+-#define MAIN_RMONPRINTF 0x0005E22Cu      /* 0x8005E22C: addiu sp,-8; sw a0..a3 to the caller's save area; jr ra; addiu sp,8 (read from the ROM): a no-op */
++#ifndef KYUJO_RMONPRINTF
++#define KYUJO_RMONPRINTF 0x8005E22Cu                    /* rmonPrintf in the release the program is built for (tools/native/romversion.py); first release by default */
++#endif
++#define MAIN_RMONPRINTF (KYUJO_RMONPRINTF - 0x80000000u)      /* rmonPrintf: addiu sp,-8; sw a0..a3 to the caller's save area; jr ra; addiu sp,8 (read from the ROM): a no-op */
+ 
+ /* Runs `entry` with the C calling convention (host_mips_call, below). */
+ static u32 run(Cpu *c, u32 entry);
+diff --git a/shell/core/mips_native.c b/shell/core/mips_native.c
+--- a/shell/core/mips_native.c
++++ b/shell/core/mips_native.c
+@@ -49,7 +49,10 @@
+ void host_fatal(const char *message) __attribute__((noreturn));
+ 
+ #define RETURN_SENTINEL 0xFFFFFFF0u
+-#define MAIN_RMONPRINTF 0x0005E22Cu      /* a no-op (see host_mips.c) */
++#ifndef KYUJO_RMONPRINTF
++#define KYUJO_RMONPRINTF 0x8005E22Cu                    /* rmonPrintf in the release the program is built for (tools/native/romversion.py); first release by default */
++#endif
++#define MAIN_RMONPRINTF (KYUJO_RMONPRINTF - 0x80000000u)      /* a no-op (see host_mips.c) */
+ 
+ typedef struct Cpu {
+     u64 r[33];                                                  /* r[32] is a sink: decoded instructions write there instead of $zero */
+diff --git a/src/platform/host_gameui.c b/src/platform/host_gameui.c
+--- a/src/platform/host_gameui.c
++++ b/src/platform/host_gameui.c
+@@ -39,10 +39,24 @@
+ extern void Yay0_Decompress(void *src, void *dst);
+ extern unsigned char Font_MapGlyphCode(unsigned short code);
+ 
+-#define FONTS_ROM_START 0x3BA190u
+-#define FONTS_ROM_END   0x3CB130u
+-#define MENU_SELECT_ROM_START 0x4EB0C0u        /* menu_select_ui */
+-#define MENU_SELECT_ROM_END   0x5046B0u
++/* ROM offsets of the `fonts` archive and `menu_select_ui` asset for the release the program is built for (tools/native/romversion.py);
++ * defaults are the first release's. */
++#ifndef KYUJO_FONTS_ROM_START
++#define KYUJO_FONTS_ROM_START 0x3BA190u
++#endif
++#ifndef KYUJO_FONTS_ROM_END
++#define KYUJO_FONTS_ROM_END   0x3CB130u
++#endif
++#ifndef KYUJO_MENU_SELECT_ROM_START
++#define KYUJO_MENU_SELECT_ROM_START 0x4EB0C0u        /* menu_select_ui */
++#endif
++#ifndef KYUJO_MENU_SELECT_ROM_END
++#define KYUJO_MENU_SELECT_ROM_END   0x5046B0u
++#endif
++#define FONTS_ROM_START KYUJO_FONTS_ROM_START
++#define FONTS_ROM_END   KYUJO_FONTS_ROM_END
++#define MENU_SELECT_ROM_START KYUJO_MENU_SELECT_ROM_START
++#define MENU_SELECT_ROM_END   KYUJO_MENU_SELECT_ROM_END
+ #define BG_TEXTURE_OFFSET     0xF780u          /* D_300F780 */
+ 
+ #define GLYPH_SLOTS 145                    /* 0x90 bytes of widths cover 144; the files hold 145 bitmaps (see the checks in tests/native/ui) */
+diff --git a/port/decomp-manifest.txt b/port/decomp-manifest.txt
+--- a/port/decomp-manifest.txt
++++ b/port/decomp-manifest.txt
+@@ -1162,3 +1162,19 @@
+ 170f2efb9933cb658c9793ac9bf52b6b55af1ea29154e823ef3e48a0d5058480 467 src/util.h
+ 76e07dd16d9441f475ed7e5d91442e197b3a884708c476f53f2bdac3c27922b3 5414 src/vector_math.c
+ 166a3cc7dd1d4b176e1701c70da06717504d007193c13c821c6a27986206bb67 112119 yamls/us/rom.yaml
++2e4329459bf6eb55542e8e35510127392581c0bc4670204792927e6353886406 4215 linker_scripts/us_rev1/hardware_regs.ld
++955787269d927b59f9739376848c8e31806647c5c7eace0db2438237de63f1f8 59685 linker_scripts/us_rev1/symbol_addrs.txt
++f55cf42950c258ae5efadad2daba1dd72d8382b3e9ecfaa7c230deb75e321a59 442499 linker_scripts/us_rev1/symbol_addrs_code.txt
++b7c37a1bfae8b3f93a021777cfbb0ecb57fb8aa6f306bef0dbdfe45f0c6d347d 14872 linker_scripts/us_rev1/symbol_addrs_revision.txt
++27e87733e29a26da9d3a22824175c6a12cf566122a017c8e66a4c95dd689ec46 15564 linker_scripts/us_rev1/symbol_addrs_ultralib.txt
++acc1e5162367581d9a57711abaef6cec143ab69aa3a5d24888555b26cda97660 15957 linker_scripts/us_rev1/undefined_syms.ld
++d70f365d0a91fc15578b725212e69a54760d5be0d7b5accb2527506672cafb3f 227 linker_scripts/us_rev1/unused_syms.ld
++2e4329459bf6eb55542e8e35510127392581c0bc4670204792927e6353886406 4215 linker_scripts/us_rev2/hardware_regs.ld
++7edfbc954de21df263b267f7cf9eab0c0423ea085bb88d45435d877a03f1b241 59683 linker_scripts/us_rev2/symbol_addrs.txt
++efc8572679315735a27a67115c67b79811f6c7283cc310d63f1151086713c2a3 442476 linker_scripts/us_rev2/symbol_addrs_code.txt
++558003b84cac8d0519babd3f5030e8df5e025036011edda5663f6e37941389cf 15562 linker_scripts/us_rev2/symbol_addrs_ultralib.txt
++a7099ec4755126f2a9d2b5cd7b8099b75eca75633453b1365acd4afbcbe725c2 69868 linker_scripts/us_rev2/symbol_addrs_version.txt
++f248a1f00ea0e9be85387239ddc3bc0721f0044c8c1d5acb70526931da450b1a 52718 linker_scripts/us_rev2/undefined_syms.ld
++d70f365d0a91fc15578b725212e69a54760d5be0d7b5accb2527506672cafb3f 227 linker_scripts/us_rev2/unused_syms.ld
++cf6a15543cf920732f0b83ca8109c7f8b938961f4e454ce83fb7fe1d83a37f44 111932 yamls/us_rev1/rom.yaml
++ccb8b254d3199f6e1317a4a3d7590951e04c3687502c81f942e88df94df76d59 112188 yamls/us_rev2/rom.yaml
+diff --git a/tools/native/romversion.py b/tools/native/romversion.py
+new file mode 100644
+--- /dev/null
++++ b/tools/native/romversion.py
+@@ -0,0 +1,60 @@
++# SPDX-License-Identifier: GPL-3.0-only
++"""Which release of Pokemon Stadium (USA) the program is built for: KYUJO_ROM_VERSION = us (the first release, the default), us_rev1 or us_rev2.
++
++The decomp builds all three from the same C sources (VERSION_US_REV1 / VERSION_US_REV2 select the revisions' changes) and documents each one's
++ROM layout (yamls/<version>/rom.yaml) and symbol addresses (linker_scripts/<version>/). The symbol NAMES are those of the first release in
++all three (D_8120EA80 is the name; linker_scripts/us_rev2 gives its address there), so a name is a name, never an address, outside `us`.
++The program then accepts exactly that release's cartridge (host_rom.c, KYUJO_ROM_SHA1).
++"""
++import glob
++import os
++import re
++
++VERSION = os.environ.get("KYUJO_ROM_VERSION", "us") or "us"
++if VERSION not in ("us", "us_rev1", "us_rev2"):
++    raise SystemExit("KYUJO_ROM_VERSION=%s: use us, us_rev1 or us_rev2" % VERSION)
++
++DEFINES = {"us": ["VERSION_US=1"],
++           "us_rev1": ["VERSION_US=1", "VERSION_US_REV1=1"],
++           "us_rev2": ["VERSION_US=1", "VERSION_US_REV2=1"]}[VERSION]
++
++# yamls/<version>/header.yaml, key sha1
++SHA1 = {"us": "ed7bef5a306f88c0a6e96b15e71fee2ef32058f3",
++        "us_rev1": "488bb6d112427823d77fcecdd9297fd86875263d",
++        "us_rev2": "0d3b1d740c6ee6da6923550bf24ad827262fd8c0"}[VERSION]
++
++LABEL = {"us": "USA", "us_rev1": "USA, Rev 1", "us_rev2": "USA, Rev 2"}[VERSION]
++
++
++def symbols(decomp):
++    """{name: address} documented in linker_scripts/<version>/symbol_addrs*.txt (first definition wins)."""
++    found = {}
++    for path in sorted(glob.glob(os.path.join(decomp, "linker_scripts", VERSION, "symbol_addrs*.txt"))):
++        for line in open(path, errors="replace"):
++            m = re.match(r"^(\w+)\s*=\s*(0x[0-9A-Fa-f]+);", line.strip())
++            if m:
++                found.setdefault(m.group(1), int(m.group(2), 16))
++    return found
++
++
++def host_defines(decomp):
++    """The macros the host side needs for this release: the cartridge's digest, the few addresses the host calls or recognises in the
++    console's own machine code (the Game Boy core of the GB Tower, rmonPrintf), and the ROM offsets of the menu font/wallpaper assets."""
++    import romlayout
++    s = symbols(decomp)
++    need = {"KYUJO_GBCPU_INIT_TABLES": "GbCpu_InitOpcodeTables", "KYUJO_GBEMU_INIT_CONTEXT": "GbEmu_InitContext",
++            "KYUJO_GBCPU_EXECUTE": "GbCpu_Execute", "KYUJO_RMONPRINTF": "rmonPrintf"}
++    out = ['KYUJO_ROM_SHA1="%s"' % SHA1, 'KYUJO_ROM_LABEL="%s"' % LABEL]
++    for macro, name in need.items():
++        if name not in s:
++            raise SystemExit("romversion: %s is not documented in linker_scripts/%s" % (name, VERSION))
++        out.append("%s=0x%08Xu" % (macro, s[name]))
++    segs = romlayout.parse_rom_yaml(os.path.join(decomp, "yamls", VERSION, "rom.yaml"))
++    derived = romlayout.derive_rom_symbols(segs)
++    rom_need = {"KYUJO_FONTS_ROM_START": "fonts_ROM_START", "KYUJO_FONTS_ROM_END": "fonts_ROM_END",
++                "KYUJO_MENU_SELECT_ROM_START": "menu_select_ui_ROM_START", "KYUJO_MENU_SELECT_ROM_END": "menu_select_ui_ROM_END"}
++    for macro, name in rom_need.items():
++        if name not in derived:
++            raise SystemExit("romversion: %s is not in yamls/%s/rom.yaml" % (name, VERSION))
++        out.append("%s=0x%Xu" % (macro, derived[name]))
++    return out

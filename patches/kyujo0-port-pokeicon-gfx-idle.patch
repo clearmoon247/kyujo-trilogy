@@ -1,0 +1,23 @@
+Port patch 0038 - the Pokemon icon loader waits for the running graphics task before it loads a model over a slot's memory
+Why: PokeIcon_LoadModelArchive and PokeIcon_LoadMultipleModels re-initialise a slot's pool (MainPool_InitState) and load the new model straight
+into it, without the MainPool_Free / MainPool_PopState that patch 0030 makes wait for the graphics task. On the console the RSP has read the
+frame's display list long before the loader thread rewrites that memory; here the graphics task runs on a worker thread and, with the software
+renderer (the Windows build of Pokemon Stadium Trilogy), takes most of a frame. It then read a half-rewritten model as a display list: garbage
+commands (G_LOAD_UCODE, G_LINE3D, bad addresses), no closing full sync, and the scheduler waited for ever for the end of the frame (reported:
+choosing a rental Pokemon while the models load in the Lv. 50-55 tournament froze the game). So both loaders first call
+__osHostGfxIdleBeforeReuse (src/ultra/hw_sp.c), which finishes the running task; it costs nothing when no task runs.
+
+--- a/src/display_object_textures.c
++++ b/src/display_object_textures.c
+@@ -260,12 sha256=6ae30ea0be2a6c3816e37ea381f26e31a1a307a0636379cfdfe569e43df80bad @@
+=3
++/* PORT (patch 0038): see src/ultra/hw_sp.c */
++extern void __osHostGfxIdleBeforeReuse(void);
++
+=6
++    __osHostGfxIdleBeforeReuse(); // PORT (patch 0038): the slot's memory may be read by the graphics task that is still drawing
+=3
+@@ -286,6 sha256=1de7dedfeab168e2d22d4dd4e11f6891f5e6f561d14a95e88ba2211839b85474 @@
+=3
++    __osHostGfxIdleBeforeReuse(); // PORT (patch 0038): the slot's memory may be read by the graphics task that is still drawing
+=3

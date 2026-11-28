@@ -1,0 +1,18 @@
+Warning windows of the tournament entry screen (English text, host_loc.c): the "not enough usable Pokemon" and the level sum windows print three lines of Japanese in a text area that is 296 pixels wide; the English text was wrapped at the width of the Japanese lines plus a margin, which is wider than the area, so the lines ran to (and past) the edge of the box (and the first has a number, which the layout did not handle at all). Both calls now announce the text area (HostLocBox), and a box announced for a text of several lines is the width the English lines are wrapped to.
+
+--- a/src/fragments/free_battle_setup/free_battle_setup_3.c
++++ b/src/fragments/free_battle_setup/free_battle_setup_3.c
+@@ -1380,6 sha256=391947970ad48f35bb06f8926a5d6d79881aa80e5c5459651a990e4891cfc1e6 @@
+=3
++        {
++            extern void HostLocBox(s32 x, s32 width);
++            HostLocBox(window->window.frame.x + 14, 272); /* PORT: English text (host_loc.c): the text area of the box, so that the English lines are wrapped inside it */
++        }
+=3
+@@ -1487,6 sha256=30d9104ac48abef05278275fe903a73d9c3f812063b6abe612c2d17a9ceee9c5 @@
+=3
++        {
++            extern void HostLocBox(s32 x, s32 width);
++            HostLocBox(window->window.frame.x + 14, 272); /* PORT: English text (host_loc.c) */
++        }
+=3

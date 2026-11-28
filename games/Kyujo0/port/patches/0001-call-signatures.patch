@@ -1,0 +1,173 @@
+Port patch 0001 - make every call agree with the callee's prototype (K&R definitions called with other argument counts)
+Why: clang checks a call against the definition in the same file; IDO does not. Several places of the decomp call a function with a different
+number of arguments than it is defined with, which IDO accepts (the callee simply reads whatever the registers hold) and clang rejects.
+  * AudioEffects_UpdatePortamento / AudioEffects_UpdateVibrato: called with two arguments, defined with one (the source says the callee ignores
+    the second): the second argument is dropped.
+  * BattleMenu_HandleNoUsableMoves, LabPCList_GetChangedSaveFlags, BezierPath_LoadNextSegment (twice), GeoRender_SetLayerRenderMode, Deck_GetSaveEntryCount
+    (three calls, from Deck_SetSaveEntryCount, Deck_IncrementSaveEntryCount, Deck_ReadSaveEntry): called with none,
+    defined with one. On the console the callee reads $a0, which the compiled call leaves as it was; at these call sites the caller's own first
+    argument (the object the function works on) is the only value that makes sense there, so it is passed explicitly. This is an inference from
+    the code around each call, NOT a check of the retail machine code.
+  * Save_CommitRecord: called with three arguments from Save_CommitTypedRecord, defined with two (the source says so): the third is dropped.
+  * Save_InvalidateRecord: the same, six calls from Save_InvalidateTypedRecord pass three arguments to the two-parameter definition (the source
+    comment says the third is ignored): the third is dropped at each call.
+  * Save_SetTypedRecordFlags: defined K&R-style with an `s16` third parameter (so the call passes an int), but declared three times in the same file with a
+    prototype whose third type is `s32` (a `long`): clang says the types conflict (IDO does not mind). The three declarations are written without a parameter
+    list, which is what the definition is; the definition itself is untouched.
+  * CartridgeCheck_DrawGameBoyIcon: `u8* icons[4] = D_88402F6C;` copies an array in its initialiser, which is not C; IDO treats it as a
+    4-word copy. It is written as four assignments.
+Not checked: that each pass-through is what the retail machine code does (needs a disassembly of the callers); if one is wrong the symptom
+would be that function working on the wrong object. The calls are in the Game Boy audio, the battle fight menu, the Lab list save, the camera path
+and the geometry renderer, so they show up in play, not at start-up.
+  * Save_ClearRecord: called with the record and its size, defined with only the record (the size reached _bzero in $a1 on the console); the size is a
+    parameter now and is passed on.
+
+--- a/src/fragments/audio_and_gb_emulator/audio_effects.c
++++ b/src/fragments/audio_and_gb_emulator/audio_effects.c
+@@ -202,10 sha256=6cca24febae12f56f4bd6ad65b9448fa09faca0d3b879725893336f23c3628a9 @@
+=3
+-1
++        M2C_FIELD(arg0, f32 *, 0x38) = AudioEffects_UpdatePortamento(arg0 + 0x80);
+=2
+-1
++        M2C_FIELD(arg0, f32 *, 0x3C) = AudioEffects_UpdateVibrato(arg0 + 0x90);
+=3
+--- a/src/fragments/battle/command_menu.c
++++ b/src/fragments/battle/command_menu.c
+@@ -295,7 sha256=9971fd5d206cfa49db8c4af2cde049f96eb11cb0913218667bf16819c4251f31 @@
+=3
+-1
++    if ((M2C_FIELD(arg0, s32 *, 0x790) == 1) && (BattleMenu_HandleNoUsableMoves(arg0) == 0)) {
+=3
+--- a/src/fragments/lab_pokemon_list/pokemon_list_4.c
++++ b/src/fragments/lab_pokemon_list/pokemon_list_4.c
+@@ -583,7 sha256=8d6ad3916a7b341addc27f7463077990e8be0246792e3b6abb1c09c54c2931df @@
+=3
+-1
++    temp_v0 = LabPCList_GetChangedSaveFlags(screen);
+=3
+--- a/src/game_state.c
++++ b/src/game_state.c
+@@ -1029,7 sha256=252b44cbfb87943b9feae7489d52c32e54a379bbe0e32e71f189540ea1ecfe6e @@
+=3
+-1
++    BezierPath_LoadNextSegment(path);
+=3
+@@ -1039,5 sha256=3ec952c153f90d810c3c9b498f1742e806cf651ecd0bf83d666ee7a581b7c9fe @@
+=3
+-2
++    BezierPath_LoadNextSegment(path);
++}
+--- a/src/geo_render.c
++++ b/src/geo_render.c
+@@ -675,7 sha256=596490df0f12aef2caa5867593c2629c783e110975bece5b24266c4269e71126 @@
+=3
+-1
++        GeoRender_SetLayerRenderMode(state);
+=3
+--- a/src/save_data.c
++++ b/src/save_data.c
+@@ -160,12 sha256=945c9293c237edf3d25e858589da4c4d428d8db99a6fa660c90cb9ded79da13d @@
+=3
+-1
++void Save_ClearRecord(arg0, arg1)
+=1
++    s32 arg1;
+=3
+-1
++    func_8004FD20(arg0, arg1); // PORT: the two arguments reach the callee in $a0/$a1 on the console (every caller passes the record and its size)
+=3
+@@ -402,22 sha256=658cf594f12ae6a8e75dee0ae1ce8234fa7f35751a09410ddfc8fccd2508b433 @@
+=3
+-1
++        Save_CommitRecord((s32)gSaveSram->teams[arg1], 0x128);
+=2
+-1
++        Save_CommitRecord((s32)gSaveSram->boxes[arg1], 0x560);
+=2
+-1
++        Save_CommitRecord((s32)gSaveSram->items[arg1], 0xE0);
+=2
+-1
++        Save_CommitRecord((s32)gSaveSram->list, 0x11A0);
+=2
+-1
++        Save_CommitRecord((s32)gSaveSram->options, 0x10);
+=2
+-1
++        Save_CommitRecord((s32)gSaveSram->continueData, 0x288);
+=3
+@@ -432,22 sha256=ce2c7a297a319350bfa495981fed7aff0b048ad02a0b56265ac7058d22a887bc @@
+=3
+-1
++        Save_InvalidateRecord((s32)gSaveSram->teams[arg1], 0x128);
+=2
+-1
++        Save_InvalidateRecord((s32)gSaveSram->boxes[arg1], 0x560);
+=2
+-1
++        Save_InvalidateRecord((s32)gSaveSram->items[arg1], 0xE0);
+=2
+-1
++        Save_InvalidateRecord((s32)gSaveSram->list, 0x11A0);
+=2
+-1
++        Save_InvalidateRecord((s32)gSaveSram->options, 0x10);
+=2
+-1
++        Save_InvalidateRecord((s32)gSaveSram->continueData, 0x288);
+=3
+@@ -765,7 sha256=4576399e056a78eadbe9d40b70346140be440e1a140665a34667fd3caa1fcb9a @@
+=3
+-1
++M2C_UNK Save_SetTypedRecordFlags();           /* extern */
+=3
+@@ -773,7 sha256=8b78ced1513434c497c9d3eaab3f8f531241d6e2a49d7baf5d516d4714d501c1 @@
+=3
+-1
++    if (arg2 < Deck_GetSaveEntryCount(arg0, arg1)) {
+=3
+@@ -792,7 sha256=f22cddaa49ff9b8175cb738f2551091be5f6e3b427ef02da47791822dfcdc204 @@
+=3
+-1
++M2C_UNK Save_SetTypedRecordFlags();           /* extern */
+=3
+@@ -801,7 sha256=66c815139132f6f7b01c172458aa63cd44ead4ba52ca739e2202aee48ea9d0ce @@
+=3
+-1
++    sp1C = Deck_GetSaveEntryCount(arg0, arg1);
+=3
+@@ -829,7 sha256=d51d11f8c44820d8c2f2f9295aa548d9e11645206e4e4473588588d9f2f33c83 @@
+=3
+-1
++    if (arg2 < Deck_GetSaveEntryCount(arg0, arg1)) {
+=3
+@@ -897,7 sha256=c2c7e1e3e72deb262025da7565927a1c7c2717b2aee43d63ce5086e0df8fdaa2 @@
+=3
+-1
++M2C_UNK Save_SetTypedRecordFlags();   /**
+=3
+@@ -908,8 sha256=e766e3f2698b2ab334a22e5cab2b932b5b2e98c55bb9354de6ca0a523f42181f @@
+=3
+-2
++M2C_UNK Save_SetTypedRecordFlags();
++M2C_UNK Save_SetTypedRecordFlags();
+=3
+@@ -949,8 sha256=a8ed245b9858eaff3e6741a791e2ba624d7d6a070e944af1139e358be4a1aae7 @@
+=3
+-2
++M2C_UNK Save_SetTypedRecordFlags();
++M2C_UNK Save_SetTypedRecordFlags();
+=3
+--- a/src/fragments/cartridge_check/cartridge_check.c
++++ b/src/fragments/cartridge_check/cartridge_check.c
+@@ -107,7 sha256=fa001eba8c8232a785393ccd49d39da6ce1c942cc46c3eed5d9044f892a3a338 @@
+=3
+-1
++    u8* icons[4];
++
++    icons[0] = D_88402F6C[0];
++    icons[1] = D_88402F6C[1];
++    icons[2] = D_88402F6C[2];
++    icons[3] = D_88402F6C[3];
+=3

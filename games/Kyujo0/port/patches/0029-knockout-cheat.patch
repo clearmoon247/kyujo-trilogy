@@ -1,0 +1,82 @@
+Debug cheat: L+R knocks out the opponent's active Pokemon, L+R+Z wins the battle (switched on or off in the Options menu or kyujo0.cfg, default on). It is carried out inside the game's own battle code so that the normal faint sequence plays and the battle state stays consistent: BattleScene_Update arms it from the first player's controller (real battles only, scene modes 1 and 2), and Battle_ResolveMonAction carries it out after the turn has been calculated and before Battle_CheckFaintAfterMove, by setting the opponent's current HP to 0 (the HP bar then runs down as after a real hit; for the win variant the rest of the opposing team's HP is set to 0 as well). The armed state is cleared when a battle scene is allocated. The host only says whether the cheat is switched on and receives notices (host_cheat.c). The opponent is the side whose controller is not the first player's.
+
+--- a/src/fragments/battle/turn.c
++++ b/src/fragments/battle/turn.c
+@@ -873,6 sha256=b982b602eb0df314e8c189510b5a1bd6284a3d368b486144ec4d40aaac6d65d8 @@
+=3
++
++/* PORT (patch 0029): the debug "knock-out" cheat. BattleScene_Update (scene_update.c) arms it when the first player presses L+R (+Z); it is carried out here,
++ * after a turn has been calculated and before the game checks for fainted Pokemon, so that the game's own faint sequence plays (the HP bar runs down,
++ * the Pokemon faints, the next one comes out or the battle ends) exactly as after a real knock-out. 0 = nothing armed, 1 = the opponent's active Pokemon
++ * faints, 2 = the whole opposing team is out (the battle is won). It is cleared when a battle scene is allocated. */
++u8 sPortCheatPending;
++extern int __osHostCheatsEnabled(void);
++extern void __osHostCheatNotice(int what, int applied);
++
++static void Port_ApplyKnockoutCheat(void) {
++    ActivePokemon* foe;
++    s32 i;
++
++    if (sPortCheatPending == 0) {
++        return;
++    }
++    /* the opponent is the side that the first player's controller does not control (the computer, or the second player) */
++    foe = (sActivePokemon[0]->state.controller == gPlayer1Controller) ? sActivePokemon[1] : sActivePokemon[0];
++    /* The shown HP (the roster's HP) follows the real HP one point per call of Battle_StepPartyHpToDisplay. After a hit that is called every frame, but after a
++     * move that did no damage (a miss, a status move) only once per presentation round, so the bar would need about five seconds per point. The roster HP is
++     * therefore set to 0 together with the real HP. */
++    foe->state.runtime.hp = 0;
++    foe->teamRoster->pokemonPicked[foe->state.rosterIndex].hp = 0;
++    if (sPortCheatPending == 2) {
++        for (i = 0; i < BattleScene_GetTeamMemberTeamSize(foe); i++) {
++            if (i != foe->state.rosterIndex) {
++                foe->teamRoster->pokemonPicked[i].hp = 0; /* the rest of the team: Battle_CheckAllBroughtFainted_Hp adds these up */
++            }
++        }
++    }
++    __osHostCheatNotice(sPortCheatPending, 1);
++    sPortCheatPending = 0;
++}
++
+=3
+@@ -943,6 sha256=1395a6bf07f7e707a7e356ae515fcd0e61281077b09b38df93a084925fc76d2e @@
+=3
++  Port_ApplyKnockoutCheat(); // PORT (patch 0029)
+=3
+--- a/src/fragments/battle/scene_update.c
++++ b/src/fragments/battle/scene_update.c
+@@ -244,7 sha256=9dfd2779189a51e4f6c184b947d8dc03e4aa575b0f09e38b71c80375fb904c57 @@
+=3
++/* PORT (patch 0029): see Port_ApplyKnockoutCheat in turn.c. The host says whether the cheat is switched on (settings menu / config file). */
++extern u8 sPortCheatPending;
++extern int __osHostCheatsEnabled(void);
++extern void __osHostCheatNotice(int what, int applied);
++
++static void Port_WatchKnockoutChord(void) {
++    const u16 chord = 0x20 | 0x10; /* L and R */
++    u8 level;
++
++    if (!__osHostCheatsEnabled()) {
++        return;
++    }
++    if ((sBattleScene.scene->mode != 1) && (sBattleScene.scene->mode != 2)) { /* a real battle: 1 while choosing, 2 while a turn plays (5, 6, 9, 10 are the demos and test sweeps) */
++        return;
++    }
++    /* L and R held, and any of L, R, Z newly pressed this frame (so the order the buttons go down in does not matter): Z held as well = win the battle (2),
++     * otherwise one knock-out (1). A knock-out that is already armed is upgraded when Z joins the chord, never downgraded. */
++    if (((gPlayer1Controller->buttonDown & chord) == chord) && ((gPlayer1Controller->buttonPressed & (chord | BTN_Z)) != 0)) {
++        level = (gPlayer1Controller->buttonDown & BTN_Z) ? 2 : 1;
++        if (level > sPortCheatPending) {
++            sPortCheatPending = level;
++            __osHostCheatNotice(sPortCheatPending, 0);
++        }
++    }
++}
++
+=1
++    Port_WatchKnockoutChord(); // PORT (patch 0029)
+=3
+@@ -312,6 sha256=e2a2e5cd30232e873392f9a9929d3ab31362410267014e93b5b4bda87acbcd86 @@
+=3
++            sPortCheatPending = 0; // PORT (patch 0029): nothing armed from an earlier battle
+=3

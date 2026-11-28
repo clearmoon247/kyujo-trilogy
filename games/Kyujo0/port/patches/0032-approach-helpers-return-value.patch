@@ -1,0 +1,70 @@
+Port patch 0032 - the particle colour/alpha/scratch "approach" helpers and ParticleMath_ComputeViewRotationY return the value the callers read
+Why: these functions are written in the decomp as `void` wrappers that end with a call, but their callers use the result: on the console the callee's own return value is simply still in $v0, and the 32-bit x86 build gets the same by luck (the last call's result is left in eax). In the WebAssembly build a call has to match its definition exactly: a caller that reads the result of a `void` function is given zero (tools/native/be_memory.py, "the caller reads a value the definition does not return"). The effect particles of the battle (Particle_ApproachPrimAlpha, ...PrimRed/Green/Blue, ...EnvRed/Green/Blue, Particle_ApproachScratchA; 94 call sites in 13 functions were found by reading the generated IR for such zero fills) therefore never saw "the value has arrived" and never advanced their life cycle: a fade that should end after a few frames lasted until the whole opening was over. The visible result in the Android/Switch builds (and the Windows/Linux builds did not show it): at the send-out of the first Pokémon of a battle the white flash that covers the Pokémon (the tint particle of BattleAnim_CallbackOwnerTintRampDetach, which waits for Particle_ApproachScratchA to reach 0) stayed on for the whole animation, a white screen with only the message boxes for several seconds, instead of fading out in about half a second.
+How: the nine wrappers return what the function they call returns (ParticleMath_ApproachU8 for prim/env colour and alpha, ParticleMath_StepS16Toward for scratchA and scratchB), and ParticleMath_ComputeViewRotationY returns the angle it computes (its comment already says the callers use it as the camera's rotationY). No other behaviour changes; callers that ignore the result are unaffected.
+
+--- a/src/fragments/battle/particle.c
++++ b/src/fragments/battle/particle.c
+@@ -2811,8 sha256=61aa3d56aa9ed1f24e4a4aa8dae131ac89e7c8173beb3a93e0d24938648e6bfb @@
+=3
+-2
++s32 Particle_ApproachPrimRed(Particle* arg0, s32 arg1, s32 arg2) {
++    return func_82137804((s32)&arg0->prim_r, arg1 & 0xFF, arg2 & 0xFF);
+=3
+@@ -2822,8 sha256=d2d912c01c075aa79bf29abebf09fee58c410375ca0ba71f872c718d0c22578d @@
+=3
+-2
++s32 Particle_ApproachPrimGreen(Particle* arg0, s32 arg1, s32 arg2) {
++    return func_82137804((s32)&arg0->prim_g, arg1 & 0xFF, arg2 & 0xFF);
+=3
+@@ -2833,8 sha256=970f2b4692c079bfc99f69e0235fa8622d0f408d3d8cdb2626dd9aef853d2032 @@
+=3
+-2
++s32 Particle_ApproachPrimBlue(Particle* arg0, s32 arg1, s32 arg2) {
++    return func_82137804((s32)&arg0->prim_b, arg1 & 0xFF, arg2 & 0xFF);
+=3
+@@ -2887,8 sha256=71c2d2fc0f4f000e82e9c737069ab5950f6c6fbfd94a4aa5e435fb7e7b6b5330 @@
+=3
+-2
++s32 Particle_ApproachEnvRed(Particle* arg0, s32 arg1, s32 arg2) {
++    return func_82137804((s32)&arg0->env_r, arg1 & 0xFF, arg2 & 0xFF);
+=3
+@@ -2898,8 sha256=878227df08801a8afd07553743402e4d511186265293ede5ac8f228d4973f3ba @@
+=3
+-2
++s32 Particle_ApproachEnvBlue(Particle* arg0, s32 arg1, s32 arg2) {
++    return func_82137804((s32)&arg0->env_b, arg1 & 0xFF, arg2 & 0xFF);
+=3
+@@ -2909,8 sha256=d612f5f28e9238359640526f1f85055e5c6714ae3c88adf7f0bbb501f91ac221 @@
+=3
+-2
++s32 Particle_ApproachEnvGreen(Particle* arg0, s32 arg1, s32 arg2) {
++    return func_82137804((s32)&arg0->env_g, arg1 & 0xFF, arg2 & 0xFF);
+=3
+@@ -2932,8 sha256=253bcd7e7103c19f17ec78bad70712b570785f18895954492b0a09cfdfb6e2c7 @@
+=3
+-2
++s32 Particle_ApproachPrimAlpha(Particle* arg0, s32 arg1, s32 arg2) {
++    return func_82137804((s32)&arg0->prim_a, arg1 & 0xFF, arg2 & 0xFF);
+=3
+@@ -3186,8 sha256=95b8bb25be604dfb41c5715825d506eeb17376e136d3fd975d1eeda165c0eaf5 @@
+=3
+-2
++s32 Particle_ApproachScratchA(Particle* arg0, s16 arg1, s16 arg2) {
++    return ParticleMath_StepS16Toward((s32)&arg0->scratchA, arg1, arg2);
+=3
+@@ -3221,6 sha256=5e2e2dda7e2cd57a11111a9762a1be4d46c1dd6c19a792267af1a0114d7210be @@
+=3
+-3
++s32 Particle_ApproachScratchB(Particle* arg0, s16 arg1, s16 arg2) {
++    return ParticleMath_StepS16Toward((s32)&arg0->scratchB, arg1, arg2);
++}
+--- a/src/fragments/battle/particle_math.c
++++ b/src/fragments/battle/particle_math.c
+@@ -1104,14 sha256=3d2628953967cae090ce952bc092272dfaaec2cd6ad5c0a2b0d76ff178aaac9a @@
+=3
+-1
++s32 ParticleMath_ComputeViewRotationY(void) {
+=6
+-1
++    return MathUtil_Atan2s(sp30.z, sp30.x);
+=3

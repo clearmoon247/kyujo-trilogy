@@ -1,0 +1,16 @@
+Port patch 0017 - English labels: tell the text layout the box a label belongs to (main menu panels)
+Why: the Japanese main menu labels (two to four kana, spread out with a wide letter spacing) were placed so that they fill the inside of their panel. English words are
+proportional and wider ("Pokedex", "Register"), so they stuck out of the panel on one side. The panel's own size is known here and not in the font code, so the call that
+draws the label announces it first (HostLocBox, src/platform/host_loc.c); Font_Printf then centres the English label in that width and, when it is still too wide, draws it
+in the next smaller letter size. Japanese text is untouched (HostLocBox does nothing unless an English text is drawn).
+
+--- a/src/fragments/main_menu/main_menu.c
++++ b/src/fragments/main_menu/main_menu.c
+@@ -273,6 sha256=7177142e97a4ba356ad5bb3aff4a3c77f6e800e8c5fad901e976c08ad3bf13a4 @@
+=3
++        {
++            /* PORT: English text (host_loc.c): the label is centred in the inside of its panel, in a smaller letter size when it does not fit. */
++            extern void HostLocBox(s32 x, s32 width);
++            HostLocBox(D_8800210C[index].x + 6, D_8800210C[index].w - 12);
++        }
+=3

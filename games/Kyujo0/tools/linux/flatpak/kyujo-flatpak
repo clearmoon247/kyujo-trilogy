@@ -1,0 +1,26 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dan B. Cooper
+# Kyujo0: start script inside the Flatpak. Settings, saves and the log live in the app's data folder (~/.var/app/org.kyujo0.Kyujo/data/Kyujo).
+# Your own game ROM is NOT inside: put a *.z64 / *.n64 / *.v64 file in that folder (or in Downloads / Documents, which the app may read).
+DATA="${KYUJO_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/Kyujo}"
+mkdir -p "$DATA" || { echo "cannot create $DATA" >&2; exit 1; }
+export KYUJO_HOME="$DATA"
+cd "$DATA" || exit 1
+ARGS=()
+if [ ! -f kyujo0.cfg ] || ! grep -q '^game_rom=.\+' kyujo0.cfg; then
+    for d in "$DATA" "$HOME/Downloads" "$HOME/Documents" "$XDG_DOWNLOAD_DIR" "$XDG_DOCUMENTS_DIR"; do
+        for f in "$d"/*.z64 "$d"/*.n64 "$d"/*.v64 "$d"/*.Z64 "$d"/*.N64 "$d"/*.V64; do
+            if [ -f "$f" ]; then ARGS+=(--rom "$f"); break 2; fi
+        done
+    done
+fi
+case "$1" in
+    --probe) shift; exec /app/bin/kyujo_probe "$@" ;;
+    --data-folder) echo "$DATA"; exit 0 ;;
+esac
+[ -f kyujo.log ] && mv -f kyujo.log kyujo.log.old
+/app/bin/kyujo "${ARGS[@]}" "$@" > kyujo.log 2>&1
+rc=$?
+[ $rc -eq 2 ] && echo "Kyujo0 needs your own Pokemon Stadium (Japan) ROM (.z64/.n64/.v64) in: $DATA" >&2
+exit $rc

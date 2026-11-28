@@ -1,0 +1,30 @@
+Port patch 0030 - tell the graphics back end when the main pool gives out or takes back memory (MainPool_AllocFromPool, MainPool_Free, MainPool_PopState)
+Why: (1) the GPU renderer (shell/core/gpu_gles.c) keeps the colour surfaces the RDP drew into on the graphics card and copies a surface back into game memory only when the game reads it or a surface of another shape replaces it. The console's RDP writes into RAM at once, so there the game simply overwrites that memory later. Here a surface that was never read stays "newer than RAM", and when the pool had meanwhile given its memory to something else (the stage loader's render-target descriptors, the pool's own block headers) the late copy-back overwrote it with 0xFFFFFFFF/colour-clear words: the next scene (Free Battle -> versus screen) stopped in GfxImage_SetRenderTarget with an out-of-bounds trap. Every pool allocation now reports its range to __osHostPoolMemoryReused (src/ultra/hw_sp.c), which makes the renderer drop the surfaces over that range without copying them back.
+(2) a graphics task that is still drawing the last frame may read memory the game frees and re-uses at a scene change; MainPool_Free and MainPool_PopState first call __osHostGfxIdleBeforeReuse, which returns at once when no task runs and otherwise finishes the running one.
+Nothing changes on the software renderer builds (the calls do nothing or cost nothing there).
+
+--- a/src/memory_main.c
++++ b/src/memory_main.c
+@@ -6,6 sha256=d12c6ef34be71d82d3740de00b76a9e5c39e8c79f82de62749f54461718c6399 @@
+=3
++
++/* PORT (patch 0030): tell the graphics back end about pool memory that is handed out or given back (src/ultra/hw_sp.c). */
++extern void __osHostGfxIdleBeforeReuse(void);
++extern void __osHostPoolMemoryReused(void* addr, u32 size);
+=3
+@@ -87,6 sha256=32fa6799a64e17ca20d0ff406fc3a9876dc1e4932b977f7ba73f5b03230a17a6 @@
+=3
++    if (addr != NULL) {
++        __osHostPoolMemoryReused((u8*)addr - sizeof(MainPoolBlock), size); // PORT (patch 0030): size already includes the block header
++    }
+=3
+@@ -99,6 sha256=c0a5f3a66a4cf617ba5b8b6e4e1335733ac00aeb62df65afe89f99e155aa80df @@
+=3
++
++    __osHostGfxIdleBeforeReuse(); // PORT (patch 0030): the freed memory may be read by the running graphics task
+=3
+@@ -278,6 sha256=fee4788db367f3e0482b431e6e81b6346741d88695f8508ad93a44b3e0099a56 @@
+=3
++    __osHostGfxIdleBeforeReuse(); // PORT (patch 0030): the popped memory may be read by the running graphics task
++
+=3

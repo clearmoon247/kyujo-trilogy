@@ -1,0 +1,5 @@
+Font_MapGlyphCode  # host_gameui.c: the Stadium 2 name-table UI; not used by the Japanese original yet
+GbCpu_Reset       # hand assembly: the Game Boy CPU core (gb_apu_3.c); host_mips.c
+GbCpu_Run         # hand assembly: the Game Boy CPU core
+LeoBootGame       # hand assembly: 64DD boot path; never called from a cartridge
+func_81001CE0     # hand assembly (model_callbacks_6.c)

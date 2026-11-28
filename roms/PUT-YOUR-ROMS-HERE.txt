@@ -1,0 +1,16 @@
+Put your own Nintendo 64 ROM files here before building (.z64, .n64, or .v64):
+
+  - Pokemon Stadium (Japan)                 (for Stadium 0, played in English)
+  - Pokemon Stadium (USA) [Rev 0, 1, or 2]  (REQUIRED at build time for Stadium 2)
+  - Pokemon Stadium 2 (USA)                 (REQUIRED at build time for Stadium 2)
+
+Your ROM files are only read, never modified or uploaded.
+The build scripts automatically scan this folder when you run:
+  ./build-linux.sh
+  ./build-windows.sh
+  ./build-android.sh
+  ./build-switch.sh
+  ./build.sh all
+  Setup.bat (on Windows)
+
+You can also keep your ROMs elsewhere and pass:  --roms /path/to/your/roms

@@ -1,0 +1,19 @@
+Battle command bar (English text, host_loc.c): the three labels next to the A, B and START buttons are BATTLE, POKéMON and RUN as in the first game (the table text for these is shared with other screens, so the labels are given directly).
+
+--- a/src/fragments/battle/hud_status_boxes.c
++++ b/src/fragments/battle/hud_status_boxes.c
+@@ -377,9 sha256=f888a9addd6c7f292e6153c48c45f1ca6f616747947fbcdb60a264b11c020486 @@
+=3
+-3
++    {
++        /* PORT: English text (host_loc.c): the labels are written as in the first game: BATTLE, POKéMON (the at sign is the port's e acute) and RUN. */
++        extern void HostLocOverride(const char* text);
++
++        HostLocOverride("BATTLE");
++        Font_Printf(arg1 + 22, arg2 + 4, D_821959C4);
++        HostLocOverride("POKEMON");
++        Font_Printf(arg1 + 86, arg2 + 4, D_821959D0);
++        HostLocOverride("RUN");
++        Font_Printf(arg1 + 150, arg2 + 4, D_821959DC);
++    }
+=3

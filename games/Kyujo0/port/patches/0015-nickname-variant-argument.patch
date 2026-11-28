@@ -1,0 +1,16 @@
+Port patch 0015 - the missing second argument of Model_ComputeNicknameColorVariant
+Why: the decomp calls it with one argument; on the console the second argument register still held the Pokemon (`mon`). The native call has no such register, so the callee read a null Pokemon. The call now passes it.
+
+--- a/src/poke_icon.c
++++ b/src/poke_icon.c
+@@ -135,7 sha256=bc8fa61dc50ca340b73f995958b041a8b828fceb2bfcfaff5dc070cf8ef23a3b @@
+=3
+-1
++void Model_ComputeNicknameColorVariant(arg1_func_80010CA8*, BattleMon*);
+=3
+@@ -153,7 sha256=5c4ffb1e68112b310e0371ee29dbf51211b6749e2b34b0939f25f8d15741da20 @@
+=3
+-1
++            /* PORT: the original passes `mon` in the second argument register without naming it (the decomp's prototype has one parameter). */
++            Model_ComputeNicknameColorVariant(&renderer->slots[slot].colorVariant, mon);
+=3

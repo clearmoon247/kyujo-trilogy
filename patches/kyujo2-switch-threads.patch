@@ -1,0 +1,74 @@
+diff --git a/librecomp/src/mods.cpp b/librecomp/src/mods.cpp
+--- a/librecomp/src/mods.cpp	2026-11-24 18:11:54.327511288 -0500
++++ b/librecomp/src/mods.cpp	2026-11-24 18:11:54.327760161 -0500
+@@ -933,7 +933,12 @@
+     // Register the default mod container type (.nrm) and allow it to have any content type by passing an empty vector.
+     register_container_type(std::string{ modpaths::default_mod_extension }, {}, true);
+ 
++#ifndef __SWITCH__
++    // Pokemon Stadium Trilogy (Switch): ModContext is constructed as a global before main() even when the user
++    // only runs the launcher, Stadium 0, or Stadium 1, leaking a permanent Horizon OS thread per .nro run in
++    // hbloader (and wasting a kernel thread slot during Stadium 2 / GB Tower). Switch uses no N64Recomp mods.
+     mod_configuration_thread = std::make_unique<std::thread>(&ModContext::dirty_mod_configuration_thread_process, this);
++#endif
+ }
+ 
+ void recomp::mods::ModContext::on_code_mod_enabled(ModContext& context, const ModHandle& mod) {
+@@ -947,9 +952,13 @@
+ }
+ 
+ recomp::mods::ModContext::~ModContext() {
+-    mod_configuration_thread_queue.enqueue(ModConfigQueueEnd());
+-    mod_configuration_thread->join();
+-    mod_configuration_thread.reset();
++    if (mod_configuration_thread) {
++        mod_configuration_thread_queue.enqueue(ModConfigQueueEnd());
++        if (mod_configuration_thread->joinable()) {
++            mod_configuration_thread->join();
++        }
++        mod_configuration_thread.reset();
++    }
+ }
+ 
+ recomp::mods::ModContentTypeId recomp::mods::ModContext::register_content_type(const ModContentType& type) {
+diff --git a/ultramodern/src/threads.cpp b/ultramodern/src/threads.cpp
+--- a/ultramodern/src/threads.cpp	2026-11-24 18:11:54.331971135 -0500
++++ b/ultramodern/src/threads.cpp	2026-11-24 18:11:54.332189088 -0500
+@@ -47,6 +47,7 @@
+ static std::set<UltraThreadContext*> live_threads;
+ static std::vector<UltraThreadContext*> ended_threads;     // ended while terminating: joined by terminate_game_threads
+ static std::atomic_bool terminating{ false };
++static void drain_deleted_threads();
+ #endif
+ 
+ void ultramodern::set_entrypoint_thread() {
+@@ -286,6 +287,10 @@
+ }
+ 
+ extern "C" void osCreateThread(RDRAM_ARG PTR(OSThread) t_, OSId id, PTR(thread_func_t) entrypoint, PTR(void) arg, PTR(void) sp, OSPri pri) {
++#ifdef __SWITCH__
++    // Reclaim any already-destroyed N64 threads immediately so Horizon OS thread slots are freed before spawning a new one.
++    drain_deleted_threads();
++#endif
+     debug_printf("[os] Create Thread %d\n", id);
+     OSThread *t = TO_PTR(OSThread, t_);
+     
+@@ -388,6 +393,18 @@
+ static moodycamel::BlockingConcurrentQueue<UltraThreadContext*> deleted_threads{};
+ extern std::atomic_bool exited;
+ 
++#ifdef __SWITCH__
++static void drain_deleted_threads() {
++    UltraThreadContext* to_delete = nullptr;
++    while (deleted_threads.try_dequeue(to_delete)) {
++        if (to_delete->host_thread.joinable()) {
++            to_delete->host_thread.join();
++        }
++        delete to_delete;
++    }
++}
++#endif
++
+ void thread_cleaner_func() {
+     using namespace std::chrono_literals;
+     while (!exited) {

@@ -1,0 +1,25 @@
+diff --git a/build-android.sh b/build-android.sh
+--- a/build-android.sh
++++ b/build-android.sh
+@@ -21,10 +21,12 @@
+ # The English text table of the repository is carried by default; KYUJO_BUNDLE_LOC=<other file> uses another one, KYUJO_BUNDLE_LOC= (empty) none.
+ KYUJO_BUNDLE_LOC="${KYUJO_BUNDLE_LOC-$REPO/assets/kyujo0-en.loc}"
+ bundle_args=()
++loc_args=()
+ if [ -n "${KYUJO_BUNDLE_LOC:-}" ]; then
+     [ -f "$KYUJO_BUNDLE_LOC" ] && [ -r "$KYUJO_BUNDLE_LOC" ] && [ -s "$KYUJO_BUNDLE_LOC" ] \
+         || fail "KYUJO_BUNDLE_LOC must name a readable, non-empty English text table"
+     bundle_args=(--bundle "$KYUJO_BUNDLE_LOC:assets/kyujo0-en.loc")
++    loc_args=(--bundle-loc "$KYUJO_BUNDLE_LOC")
+ fi
+ note "all found; using $JOBS parallel jobs"
+ 
+@@ -39,7 +41,7 @@
+ ensure_android
+ 
+ step "Building the app"
+-build_wasm android --define HOST_SHELL_PICKER
++build_wasm android --define HOST_SHELL_PICKER "${loc_args[@]}"
+ note "building the app (about 15 minutes)"
+ python3 "$REPO/tools/android/build_apk.py" --sdk "$ANDROID_SDK" --ndk "$ANDROID_NDK" --sdl "$SDL_SRC" --wasm "$BUILD/android-opt.wasm" --wabt "$WABT" \
+     --out "$BUILD/android-app" --abis arm64-v8a x86_64 --jobs "$JOBS" --d8-jar "$R8_JAR" "${bundle_args[@]}" > "$LOG/apk.log" 2>&1 \

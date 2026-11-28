@@ -1,0 +1,135 @@
+Pokemon Stadium Trilogy: Pokemon Stadium's audio interface gets Kyujo0's queue: a buffer the game hands over while one is still waiting
+is kept (copied) instead of dropped. On Windows the game thread is late more often, and every dropped buffer was a click (0.7.1: menu and battle popping).
+
+diff --git a/src/platform/host_audio.c b/src/platform/host_audio.c
+index fabf4b1..5a8735d 100644
+--- a/src/platform/host_audio.c
++++ b/src/platform/host_audio.c
+@@ -591,12 +591,19 @@ int host_audio_trace_enabled(void)
+     return on;
+ }
+ 
++void host_audio_buffer_data(const unsigned char *src, unsigned int len, unsigned int rate);
+ void host_audio_buffer(unsigned int addr, unsigned int len, unsigned int rate)
++{
++    host_audio_buffer_data((const unsigned char *)(uintptr_t)addr, len, rate);
++}
++
++/* The same for samples that are not in game memory any more (a copy made when the game handed the buffer over, src/ultra/hw_ai.c;
++ * Pokemon Stadium Trilogy: the queue of Kyujo0's audio interface). */
++void host_audio_buffer_data(const unsigned char *src, unsigned int len, unsigned int rate)
+ {
+     static WavSink gameWav, deviceWav;          /* the stream at the game's own rate / at the device rate */
+     static int sTried;
+     static unsigned lastRate;
+-    const unsigned char *src = (const unsigned char *)(uintptr_t)addr;
+     unsigned i;
+ 
+     if (!sTried) {
+@@ -604,7 +611,7 @@ void host_audio_buffer(unsigned int addr, unsigned int len, unsigned int rate)
+         wav_open(&gameWav, "KYUJO_AUDIO_WAV", rate);
+         wav_open(&deviceWav, "KYUJO_AUDIO_DEVICE_WAV", DEVICE_RATE);
+     }
+-    if (len == 0) return;
++    if (len == 0 || !src) return;
+ #if !defined(__wasm__)
+     stream_dump();
+ #endif
+diff --git a/src/platform/platform.h b/src/platform/platform.h
+index c826c1f..b7c59e1 100644
+--- a/src/platform/platform.h
++++ b/src/platform/platform.h
+@@ -360,6 +360,7 @@ void host_window_graphics_go(void);
+ /* The audio interface starts playing a buffer: `addr`/`len` locate big-endian 16-bit stereo samples in the game's memory, `rate` is the
+  * sample rate in Hz (src/platform/host_audio.c). */
+ void host_audio_buffer(unsigned int addr, unsigned int len, unsigned int rate);
++void host_audio_buffer_data(const unsigned char *src, unsigned int len, unsigned int rate);   /* the same for a copy of the samples (src/ultra/hw_ai.c) */
+ void host_audio_prepare(void);   /* early in start-up: Windows opens the sound device on a short thread, so the game's first sound does not wait for it (other systems: nothing) */
+ /* Number of distinct frames the video output has shown so far (the numbering the development frame dump uses). */
+ unsigned int host_gfx_frame_count(void);
+diff --git a/src/ultra/hw_ai.c b/src/ultra/hw_ai.c
+index b8f1e7c..878e9e9 100644
+--- a/src/ultra/hw_ai.c
++++ b/src/ultra/hw_ai.c
+@@ -40,10 +40,18 @@ typedef struct {
+     u32 len;                            /* bytes, multiple of 8 */
+     u32 seq;                            /* trace only (KYUJO_AUDIO_TRACE): audio microcode runs started when the game handed the buffer over */
+     unsigned long long t_ns;            /* trace only: when */
++    const unsigned char *snap;          /* a queued buffer is copied when the game hands it over (the game rewrites its output buffers in turn); 0: play from addr */
+ } AiBuffer;
++#define AI_SNAP_MAX 16384
+ 
+-static AiBuffer sPlaying, sWaiting;
+-static int sPlayingValid, sWaitingValid;
++/* Pokemon Stadium Trilogy: the queue of Kyujo0's audio interface. The hardware keeps one buffer playing and one waiting, and the game
++ * (osAiSetNextBuffer) drops a buffer when the status says FULL: the sound it holds is lost for good, a click. On the console the game is never
++ * that late; here the game thread is sometimes a frame late (more often on Windows) and then hands over two audio frames back to back. So up
++ * to AI_QUEUE buffers may wait, each copied when it is handed over, and FULL is reported only when the queue is full. */
++#define AI_QUEUE 4
++static AiBuffer sPlaying, sQueue[AI_QUEUE];
++static int sPlayingValid, sQueued;
++static unsigned char sSnap[AI_QUEUE][AI_SNAP_MAX];
+ static unsigned long long sPlayStartNs;     /* host clock when the playing buffer started */
+ static unsigned long long sGapStartNs;      /* host clock when the last buffer ended with no successor (valid while sGapOpen) */
+ static int sGapOpen;
+@@ -157,7 +165,8 @@ static void start_buffer(AiBuffer b, unsigned long long at_ns)
+     sPlaying = b;
+     sPlayingValid = 1;
+     sPlayStartNs = at_ns;
+-    host_audio_buffer(b.addr, b.len, (unsigned int)sample_rate());      /* the samples go to the output (src/platform/host_audio.c) */
++    if (b.snap) host_audio_buffer_data(b.snap, b.len, (unsigned int)sample_rate());
++    else host_audio_buffer(b.addr, b.len, (unsigned int)sample_rate());      /* the samples go to the output (src/platform/host_audio.c) */
+     HostHwRaiseAiIrq();                 /* "raised when a DMA transfer starts" */
+ }
+ 
+@@ -166,9 +175,12 @@ static void advance(unsigned long long now)
+ {
+     while (sPlayingValid && now >= sPlayStartNs + duration_ns(sPlaying.len)) {
+         unsigned long long end = sPlayStartNs + duration_ns(sPlaying.len);
+-        if (sWaitingValid) {
+-            sWaitingValid = 0;
+-            start_buffer(sWaiting, end);
++        if (sQueued > 0) {
++            AiBuffer next = sQueue[0];
++            int k;
++            for (k = 1; k < sQueued; k++) sQueue[k - 1] = sQueue[k];
++            sQueued--;
++            start_buffer(next, end);
+         } else {
+             sPlayingValid = 0;
+             sGapStartNs = end;          /* silence starts here and lasts until the game supplies the next buffer */
+@@ -200,7 +212,7 @@ u32 HostAiRead32(u32 reg)
+     case AI_CONTROL_REG:
+         return remaining_bytes();
+     case AI_STATUS_REG:
+-        return (sPlayingValid && sWaitingValid ? AI_STATUS_FIFO_FULL : 0) | (sPlayingValid ? AI_STATUS_DMA_BUSY : 0) |
++        return (sPlayingValid && sQueued >= AI_QUEUE ? AI_STATUS_FIFO_FULL : 0) | (sPlayingValid ? AI_STATUS_DMA_BUSY : 0) |
+                ((sControl & 1) ? (1u << 25) : 0);          /* bit 25: ENABLED (n64brew; rcp.h does not name it) */
+     case AI_DACRATE_REG:
+     case AI_BITRATE_REG:
+@@ -229,12 +241,21 @@ void HostAiWrite32(u32 reg, u32 v)
+         HostTraceEv("ai-set-buffer", b.len);
+         if (b.len == 0) host_missing_register("AI DMA of length zero:", v);
+         advance(host_now_ns());
++        b.snap = 0;
+         if (!sPlayingValid) {
+             start_buffer(b, host_now_ns());
+-        } else if (!sWaitingValid) {
+-            sWaiting = b;
+-            sWaitingValid = 1;
+-        }                                                  /* both slots in use: the write is ignored (assumption, see above) */
++        } else if (sQueued < AI_QUEUE) {
++            static unsigned snapCount;
++            const unsigned char *p = (const unsigned char *)(unsigned long)b.addr;
++            if (b.len <= AI_SNAP_MAX) {                    /* a copy, taken as start_buffer() takes it (the audio microcode run that fills it is finished first) */
++                unsigned char *d = sSnap[snapCount++ % AI_QUEUE];
++                u32 k;
++                HostHwRspSettle();
++                for (k = 0; k < b.len; k++) d[k] = p[k];
++                b.snap = d;
++            }
++            sQueue[sQueued++] = b;
++        }                                                  /* the queue is full: the write is ignored (the game saw FULL) */
+         break;
+     }
+     case AI_CONTROL_REG:  sControl = v & 1; break;

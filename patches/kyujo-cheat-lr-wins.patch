@@ -1,0 +1,43 @@
+Pokemon Stadium Trilogy: the battle cheat as in Pokemon Stadium 2. L + R (N64 buttons of controller 1) wins the battle after the player's next
+move; the one-Pokemon knock-out (L + R without Z) and the Z variant are gone. The menu's help line says so (host_cheat.c).
+
+diff --git a/port/patches/0026-debug-knockout-cheat.patch b/port/patches/0026-debug-knockout-cheat.patch
+index 933bc64..c2e3e66 100644
+--- a/port/patches/0026-debug-knockout-cheat.patch
++++ b/port/patches/0026-debug-knockout-cheat.patch
+@@ -78,7 +78,7 @@ scripted Linux battle (see docs/windows-test-guide.md); the decomp's own names f
+ +    /* L and R held, and any of L, R, Z newly pressed this frame (so the order in which the buttons go down does not matter): Z held as well = win the
+ +     * battle (2), otherwise one knock-out (1). A knock-out that is already armed is upgraded when Z joins the chord, never downgraded. */
+ +    if (((gPlayer1Controller->buttonDown & chord) == chord) && ((gPlayer1Controller->buttonPressed & (chord | BTN_Z)) != 0)) {
+-+        level = BTN_IS_DOWN(gPlayer1Controller, BTN_Z) ? 2 : 1;
+++        level = 2;  /* Pokemon Stadium Trilogy: L + R wins the battle, as in Pokemon Stadium 2 (the one-Pokemon knock-out is not used) */
+ +        if (level > sPortCheatPending) {
+ +            sPortCheatPending = level;
+ +            __osHostCheatNotice(sPortCheatPending, 0);
+diff --git a/src/platform/host_cheat.c b/src/platform/host_cheat.c
+index dfa34a7..a8b8af5 100644
+--- a/src/platform/host_cheat.c
++++ b/src/platform/host_cheat.c
+@@ -96,16 +96,16 @@ void host_cheat_help(const HostSettings *s, char *out, unsigned size)
+         {
+             int li = pr->pad[ACT_L][0] >= 0 ? pr->pad[ACT_L][0] : pr->pad[ACT_L][1], ri = pr->pad[ACT_R][0] >= 0 ? pr->pad[ACT_R][0] : pr->pad[ACT_R][1], zi = pr->pad[ACT_Z][0] >= 0 ? pr->pad[ACT_Z][0] : pr->pad[ACT_Z][1];
+             const char *l = li >= 0 ? console_name(li) : NULL, *r = ri >= 0 ? console_name(ri) : NULL, *z = zi >= 0 ? console_name(zi) : NULL;
+-            if (l && r && z) snprintf(out, size, "%s + %s knocks out, %s + %s + %s wins", l, r, l, r, z);
+-            else if (l && r) snprintf(out, size, "%s + %s knocks out", l, r);
+-            else snprintf(out, size, "Hold the N64 buttons L + R (+ Z to win)");
++            if (l && r) snprintf(out, size, "%s + %s: you win the battle after your next move", l, r);
++            else snprintf(out, size, "Hold the N64 buttons L + R: you win after your next move");
++            (void)z;
+         }
+         return;
+     }
+     const char *l = host_key_name(s->key[ACT_L][0] ? s->key[ACT_L][0] : s->key[ACT_L][1]);
+     const char *r = host_key_name(s->key[ACT_R][0] ? s->key[ACT_R][0] : s->key[ACT_R][1]);
+     const char *z = host_key_name(s->key[ACT_Z][0] ? s->key[ACT_Z][0] : s->key[ACT_Z][1]);
+-    if (l && r && z) snprintf(out, size, "Keys: %s + %s knocks out, %s + %s + %s wins", l, r, l, r, z);
+-    else if (l && r) snprintf(out, size, "Keys: %s + %s knocks out (no key for Z)", l, r);
+-    else snprintf(out, size, "Hold the N64 buttons L + R (+ Z to win)");
++    if (l && r) snprintf(out, size, "Keys: %s + %s: you win the battle after your next move", l, r);
++    else snprintf(out, size, "Hold the N64 buttons L + R: you win after your next move");
++    (void)z;
+ }

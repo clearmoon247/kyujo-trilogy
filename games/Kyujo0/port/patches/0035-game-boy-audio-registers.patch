@@ -1,0 +1,228 @@
+Port patch 0035 - read Game Boy audio registers by byte address
+The Game Boy audio mixer read the NR52 power bit and NR50/NR51 mixer fields from the first word of the register array after the native build rewrote the decomp's packed bit-field loads. It discarded the cartridge's sound writes and submitted silent buffers.
+Read each register field from its byte with explicit masks and shifts. Declare the full range written during reset.
+
+--- a/src/fragments/audio_and_gb_emulator/gb_apu.c
++++ b/src/fragments/audio_and_gb_emulator/gb_apu.c
+@@ -1,5 sha256=a2ce8db6ca2ecc49b095edb495a6f7b11300aec55029685e00af217f2c12c630 @@
+=2
++
++/* Read the emulated sound registers by address and bit position. */
++#define GB_APU_BITS(offset, shift, mask) (((u32)D_81138A80[(offset)] >> (shift)) & (mask))
++#define GB_APU_sweepTime   GB_APU_BITS(0x00, 4, 0x7) /* NR10 */
++#define GB_APU_sweepDir    GB_APU_BITS(0x00, 3, 0x1) /* NR10 */
++#define GB_APU_sweepShift  GB_APU_BITS(0x00, 0, 0x7) /* NR10 */
++#define GB_APU_duty1       GB_APU_BITS(0x01, 6, 0x3) /* NR11 */
++#define GB_APU_length1     GB_APU_BITS(0x01, 0, 0x3F) /* NR11 */
++#define GB_APU_volume1     GB_APU_BITS(0x02, 4, 0xF) /* NR12 */
++#define GB_APU_envDir1     GB_APU_BITS(0x02, 3, 0x1) /* NR12 */
++#define GB_APU_envSweep1   GB_APU_BITS(0x02, 0, 0x7) /* NR12 */
++#define GB_APU_freqLo1     GB_APU_BITS(0x03, 0, 0xFF) /* NR13 */
++#define GB_APU_trigger1    GB_APU_BITS(0x04, 7, 0x1) /* NR14 */
++#define GB_APU_counter1    GB_APU_BITS(0x04, 6, 0x1) /* NR14 */
++#define GB_APU_freqHi1     GB_APU_BITS(0x04, 0, 0x7) /* NR14 */
++#define GB_APU_duty2       GB_APU_BITS(0x06, 6, 0x3) /* NR21 */
++#define GB_APU_length2     GB_APU_BITS(0x06, 0, 0x3F) /* NR21 */
++#define GB_APU_volume2     GB_APU_BITS(0x07, 4, 0xF) /* NR22 */
++#define GB_APU_envDir2     GB_APU_BITS(0x07, 3, 0x1) /* NR22 */
++#define GB_APU_envSweep2   GB_APU_BITS(0x07, 0, 0x7) /* NR22 */
++#define GB_APU_freqLo2     GB_APU_BITS(0x08, 0, 0xFF) /* NR23 */
++#define GB_APU_trigger2    GB_APU_BITS(0x09, 7, 0x1) /* NR24 */
++#define GB_APU_counter2    GB_APU_BITS(0x09, 6, 0x1) /* NR24 */
++#define GB_APU_freqHi2     GB_APU_BITS(0x09, 0, 0x7) /* NR24 */
++#define GB_APU_waveOn      GB_APU_BITS(0x0A, 7, 0x1) /* NR30 */
++#define GB_APU_length3     GB_APU_BITS(0x0B, 0, 0xFF) /* NR31 */
++#define GB_APU_level3      GB_APU_BITS(0x0C, 5, 0x3) /* NR32 */
++#define GB_APU_freqLo3     GB_APU_BITS(0x0D, 0, 0xFF) /* NR33 */
++#define GB_APU_trigger3    GB_APU_BITS(0x0E, 7, 0x1) /* NR34 */
++#define GB_APU_counter3    GB_APU_BITS(0x0E, 6, 0x1) /* NR34 */
++#define GB_APU_freqHi3     GB_APU_BITS(0x0E, 0, 0x7) /* NR34 */
++#define GB_APU_length4     GB_APU_BITS(0x10, 0, 0x3F) /* NR41 */
++#define GB_APU_volume4     GB_APU_BITS(0x11, 4, 0xF) /* NR42 */
++#define GB_APU_envDir4     GB_APU_BITS(0x11, 3, 0x1) /* NR42 */
++#define GB_APU_envSweep4   GB_APU_BITS(0x11, 0, 0x7) /* NR42 */
++#define GB_APU_shift4      GB_APU_BITS(0x12, 4, 0xF) /* NR43 */
++#define GB_APU_width4      GB_APU_BITS(0x12, 3, 0x1) /* NR43 */
++#define GB_APU_ratio4      GB_APU_BITS(0x12, 0, 0x7) /* NR43 */
++#define GB_APU_trigger4    GB_APU_BITS(0x13, 7, 0x1) /* NR44 */
++#define GB_APU_counter4    GB_APU_BITS(0x13, 6, 0x1) /* NR44 */
++#define GB_APU_leftVolume  GB_APU_BITS(0x14, 4, 0x7) /* NR50 */
++#define GB_APU_rightVolume GB_APU_BITS(0x14, 0, 0x7) /* NR50 */
++#define GB_APU_noiseLeft   GB_APU_BITS(0x15, 7, 0x1) /* NR51 */
++#define GB_APU_waveLeft    GB_APU_BITS(0x15, 6, 0x1) /* NR51 */
++#define GB_APU_sq2Left     GB_APU_BITS(0x15, 5, 0x1) /* NR51 */
++#define GB_APU_sq1Left     GB_APU_BITS(0x15, 4, 0x1) /* NR51 */
++#define GB_APU_noiseRight  GB_APU_BITS(0x15, 3, 0x1) /* NR51 */
++#define GB_APU_waveRight   GB_APU_BITS(0x15, 2, 0x1) /* NR51 */
++#define GB_APU_sq2Right    GB_APU_BITS(0x15, 1, 0x1) /* NR51 */
++#define GB_APU_sq1Right    GB_APU_BITS(0x15, 0, 0x1) /* NR51 */
++#define GB_APU_power       GB_APU_BITS(0x16, 7, 0x1) /* NR52 */
+=3
+@@ -426,7 sha256=12cf2bc3449b34201929d3ff3b5abf440c28326a80e8f7f9ee352f30a9edcadb @@
+=3
+-1
++            switch (GB_APU_width4) {                    /* switch 1; irregular */
+=3
+@@ -466,7 sha256=a8074dc5de8e6bc83ef93191b02f7cb2d0d8a7da1008684d6ee023a260eb4271 @@
+=3
+-1
++    if ((reg < 0x24) && !GB_APU_power) {
+=3
+@@ -474,9 sha256=400ed48a705ff100d45507c2b8c96cf02a6f3be150a8d3e38af0a023fd9c9522 @@
+=3
+-3
++            gGbApuSquare1.sweepPeriod = GB_APU_sweepTime * 400;
++            gGbApuSquare1.sweepDir = GB_APU_sweepDir;
++            gGbApuSquare1.sweepShift = GB_APU_sweepShift;
+=3
+@@ -487,32 sha256=99a43af0a35519228fd77dbca2ecdcc84bc7d1466241fc360dd8670aff20683f @@
+=3
+-2
++            gGbApuSquare1.duty = GB_APU_duty1;
++            gGbApuSquare1.length = 0x40 - GB_APU_length1;
+=2
+-2
++            gGbApuSquare1.initialVolume = GB_APU_volume1;
++            if ((GB_APU_volume1 == 0) && (GB_APU_envDir1 == 0)) {
+=4
+-1
++            gGbApuSquare1.frequency = GB_APU_freqLo1 | (GB_APU_freqHi1 << 8);
+=3
+-2
++            gGbApuSquare1.lengthEnabled = GB_APU_counter1;
++            gGbApuSquare1.frequency = GB_APU_freqLo1 | (GB_APU_freqHi1 << 8);
+=1
+-1
++            if ((s32)GB_APU_trigger1 == 1) {
+=4
+-2
++                gGbApuSquare1.envelopeDir = GB_APU_envDir1;
++                gGbApuSquare1.envelopePeriod = GB_APU_envSweep1 * 800;
+=1
+-1
++                if (GB_APU_power) {
+=3
+@@ -523,60 sha256=c06f47e406b2ec86387767a9816fe6ff29898f55aa566b55ec90ddd45c22ecf3 @@
+=3
+-2
++            gGbApuSquare2.duty = GB_APU_duty2;
++            gGbApuSquare2.length = 0x40 - GB_APU_length2;
+=2
+-2
++            gGbApuSquare2.initialVolume = GB_APU_volume2;
++            if ((GB_APU_volume2 == 0) && (GB_APU_envDir2 == 0)) {
+=4
+-1
++            gGbApuSquare2.frequency = GB_APU_freqLo2 | (GB_APU_freqHi2 << 8);
+=3
+-2
++            gGbApuSquare2.lengthEnabled = GB_APU_counter2;
++            gGbApuSquare2.frequency = GB_APU_freqLo2 | (GB_APU_freqHi2 << 8);
+=1
+-1
++            if ((s32)GB_APU_trigger2 == 1) {
+=4
+-2
++                gGbApuSquare2.envelopeDir = GB_APU_envDir2;
++                gGbApuSquare2.envelopePeriod = GB_APU_envSweep2 * 800;
+=1
+-1
++                if (GB_APU_power) {
+=5
+-2
++            if (GB_APU_waveOn == 0) {
++                gGbApuWave.enabled = GB_APU_waveOn;
+=3
+-1
++            gGbApuWave.length = 0x100 - GB_APU_length3;
+=2
+-1
++            gGbApuWave.initialVolume = GB_APU_level3;
+=3
+-1
++            gGbApuWave.frequency = GB_APU_freqLo3 | (GB_APU_freqHi3 << 8);
+=3
+-1
++            gGbApuWave.frequency = GB_APU_freqLo3 | (GB_APU_freqHi3 << 8);
+=1
+-2
++            gGbApuWave.lengthEnabled = GB_APU_counter3;
++            if ((s32)GB_APU_trigger3 == 1) {
+=2
+-1
++                if (GB_APU_power && ((s32)GB_APU_waveOn == 1)) {
+=3
+@@ -601,17 sha256=ec6d5b0578f84deaf2dbb6cfd09b623fcfd14bfff3091905eeb3171ee4923aa7 @@
+=3
+-1
++            gGbApuNoise.length = 0x40 - GB_APU_length4;
+=2
+-2
++            gGbApuNoise.initialVolume = GB_APU_volume4;
++            if ((GB_APU_volume4 == 0) && (GB_APU_envDir4 == 0)) {
+=4
+-2
++            gGbApuNoise.frequency = GB_APU_shift4;
++            gGbApuNoise.step = GbApu_ConfigureNoiseTable(GB_APU_shift4, GB_APU_width4, GB_APU_ratio4);
+=3
+@@ -626,14 sha256=f60f0b6e2538697298991c83610184692e33782292a69fd5807fcef8b0ccf0d4 @@
+=3
+-2
++            gGbApuNoise.lengthEnabled = GB_APU_counter4;
++            if ((s32)GB_APU_trigger4 == 1) {
+=5
+-1
++                switch ((s32)GB_APU_width4) {
+=3
+@@ -645,9 sha256=40bea46a8005333a2a9de4cd96a98cf8691211964c3fe1a41033661be33f3559 @@
+=3
+-3
++                gGbApuNoise.envelopeDir = GB_APU_envDir4;
++                gGbApuNoise.envelopePeriod = GB_APU_envSweep4 * 800;
++                if (GB_APU_power) {
+=3
+@@ -759,17 sha256=b7d8b1007b852abc1825feeae09623f73c7fb54348b9fba2ab48625bcc99c14f @@
+=3
+-11
++        noise_l = GB_APU_noiseLeft ? noise : 0;
++        noise_r = GB_APU_noiseRight ? noise : 0;
++        wave_l = GB_APU_waveLeft ? wave : 0;
++        wave_r = GB_APU_waveRight ? wave : 0;
++        sq2_l = GB_APU_sq2Left ? sq2 : 0;
++        sq2_r = GB_APU_sq2Right ? sq2 : 0;
++        sq1_l = GB_APU_sq1Left ? sq1 : 0;
++        sq1_r = GB_APU_sq1Right ? sq1 : 0;
++
++        right = (sq1_r + sq2_r + wave_r + noise_r) / (8 - GB_APU_rightVolume);
++        left = (sq1_l + sq2_l + wave_l + noise_l) / (8 - GB_APU_leftVolume);
+=3
+@@ -973,7 sha256=724cd7130c4d969d795f6f0b653511fe2e44c3d5b412f7796c1300e3c4c7e309 @@
+=3
+-1
++      temp = ((GB_APU_power << 7) | (var_a2 * 8) | (var_a1 * 4) | (var_a0 * 2) | var_v1);
+=3
+--- a/src/fragments/audio_and_gb_emulator/audio_and_gb_emulator.h
++++ b/src/fragments/audio_and_gb_emulator/audio_and_gb_emulator.h
+@@ -321,74 sha256=87b568717dec2ea00634a265bfc535915d442f291aec331e95da666e23841ffc @@
+=3
+-68
+=3
+@@ -848,10 sha256=c2872930c45fe7cb100ca82fcf79e4d90b386a878c7ac9e0ca3c562febce3b8f @@
+=3
+-4
+=3
+@@ -896,7 sha256=eb73d2dd1b536bc2d22094fb5808e8529c28573f26e8368e32274b4a8147478d @@
+=3
+-1
++extern u8 D_81138A80[0x41]; /* Offsets written by GbApu_ResetChannels, NR10 through 0xFF50. */
+=3
+--- a/src/fragments/audio_and_gb_emulator/audio_seqplayer.c
++++ b/src/fragments/audio_and_gb_emulator/audio_seqplayer.c
+@@ -20,8 sha256=53f655a135562afe069e410df38e2778957a8354e5fa6e562de4e025080bdc6e @@
+=3
+-2
+=3
+@@ -42,7 sha256=38b67b706781a698a109eeae60d2e62c497a8a2df01b6c2c5fef971c5036868f @@
+=3
+-1
+=3

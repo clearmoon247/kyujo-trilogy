@@ -1,0 +1,13 @@
+diff --git a/assets/kyujo0-en.loc b/assets/kyujo0-en.loc
+--- a/assets/kyujo0-en.loc
++++ b/assets/kyujo0-en.loc
+@@ -1730,7 +1730,7 @@ TEAM_SELECT_BUTTON_BACK,83cef9904a65b9c5fc4afcc87c7fcff9,82302A10,ai,ai-claude:r
+ TEAM_SELECT_BUTTON_OK,a3ab5a6a1e0ef831a7805fe1ee7913ff,82302A20,ai,ai-claude:reviewed-draft-kept,Button: OK
+ TEAM_SELECT_IS_THIS_OK,5414f49a8c1b06236b63966209001cb6,82302A38 82302A60,human,nintendo,Is this OK?
+-TEAM_SELECT_YES_CHOOSE_AGAIN,36a9c3cddd86a2cbf4a22bf38e142961,82302A4C,ai,ai-claude:reviewed-draft-kept,Yes  Choose again
++TEAM_SELECT_YES_CHOOSE_AGAIN,36a9c3cddd86a2cbf4a22bf38e142961,82302A4C,ai,ai-claude:reviewed-draft-kept,Yes       Re-select
+ TEAM_SELECT_YES,ef5fc8ce77e31e3f44cecaedd93b3935,82302A74 884032FC 82009B80 8200A114 8200A188 8200A1EC 88102F14 81701EFC 82195A60 82195A84 880023C0 89018460 89018E60,human,nintendo,Yes
+-TEAM_SELECT_CHOOSE_AGAIN,ea2036c7a72ec9c70c0609689156b76d,82302A7C,ai,ai-claude:reviewed-draft-kept,Choose again
++TEAM_SELECT_CHOOSE_AGAIN,ea2036c7a72ec9c70c0609689156b76d,82302A7C,ai,ai-claude:reviewed-draft-kept,Re-select
+ TEAM_SELECT_THE_TOTAL_OF_THEIR_LEVELS,cd3e6f17253d4665498a0959c02c9fea,82302A8C 82302AB8,ai,ai-claude:reviewed-draft-kept,The total of their levels
+ TEAM_SELECT_IS_OVER_155,c8f29d241235827ad82207a6f097265c,82302AA0 82302ACC,ai,ai-claude:reviewed-draft-kept,is over 155.

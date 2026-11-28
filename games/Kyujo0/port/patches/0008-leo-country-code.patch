@@ -1,0 +1,16 @@
+Port patch 0008 - the 64DD manager thread without the boot-program bytes
+Why: leomain reads four bytes at the KSEG1 mirror of RAM (0xA0000010..) that the 64DD's boot program left; a PC has no such address and a cartridge
+setup has no drive. The country code stays zero.
+
+--- a/src/libleo/leocmdex.c
++++ b/src/libleo/leocmdex.c
+@@ -24,10 sha256=de839a2eadb2137317f3929aef46946222ec4aabfe9776f228e33291f2e590ff @@
+=3
+-4
++    /* PORT: the original reads four bytes the 64DD's boot program left at the start of RAM (through the KSEG1 mirror, an address a PC does
++     * not have). There is no drive on a cartridge setup and nothing of the 64DD is used; the code stays zero. */
++    ((u8*)&LEO_country_code)[0] = 0;
++    ((u8*)&LEO_country_code)[1] = 0;
++    ((u8*)&LEO_country_code)[2] = 0;
++    ((u8*)&LEO_country_code)[3] = 0;
+=3

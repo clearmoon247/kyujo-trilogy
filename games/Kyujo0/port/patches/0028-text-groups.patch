@@ -1,0 +1,148 @@
+Names, labels, type names and moves of one box in one letter size, and move names beside their buttons (English text). The rental window, the summary's stats page and the summary's moves page drew every label, type name and move name at the size its own Japanese box suggested, so the four stats, the labels of the trainer/EXP box, the type names and the four moves each came out in different letter sizes, and move names overlapped their C buttons or floated far from them. host_loc.c now fits each group in one size (HostLocFitLikeIn / HostLocFitLikeId: the widest English text of the group decides) and places a move name against its own button (HostLocMoveSlot, HostLocRight). The "LEVEL UP 8159 to L 51" row is laid out for the longer English label. Also: Pokemon names from a cartridge or a team, in the party list and summary, the PC box and sort lists and the rental window, are drawn in the size of every Pokemon name (HostLocNameField). Japanese text and everything else is untouched; with the English table off every call does nothing and the old positions are used.
+
+--- a/src/fragments/party_summary/party_screen.c
++++ b/src/fragments/party_summary/party_screen.c
+@@ -70,6 sha256=7e7010c498c1edaed05c1e5478037f9451ecfc14a73449995b7bc19c19125712 @@
+=3
++    { extern void HostLocNameField(void); HostLocNameField(); } /* PORT: English text (host_loc.c): a Pokemon's name in the size of every Pokemon name */
+=3
+@@ -294,6 sha256=d78ff3761f929e219b25b2b793a35deafab781d8ab59e32dd6105967392f45e6 @@
+=3
++/* PORT: English text (host_loc.c): groups of texts that share one letter size, and the place of a move name next to its button. */
++extern void HostLocFitLikeIn(const char* text, s32 width);
++extern void HostLocFitLikeId(const char* idpart, s32 width);
++extern void HostLocMoveSlot(s32 right, s32 edge, s32 avail, s32 fit);
++extern s32 HostLocRight(s32 right);
++extern s32 host_loc_active(void);
+=3
+@@ -312,9 sha256=8e23d91eb58ec5e7e224837fe98e952d6c4dc45c5057232a32ef0006e059f2cc @@
+=3
++    HostLocFitLikeIn("DEFENSE", 136); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=1
++    HostLocFitLikeIn("DEFENSE", 136); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=1
++    HostLocFitLikeIn("DEFENSE", 136); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=1
++    HostLocFitLikeIn("DEFENSE", 136); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=3
+@@ -341,6 sha256=f4b440e9d80c13d8db4fccb5f4c2b448ca31634ee6f24cca0dcd36f2092f67af @@
+=3
++    { extern void HostLocNameField(void); HostLocNameField(); } /* PORT: English text (host_loc.c): a Pokemon's name in the size of every Pokemon name */
+=3
+@@ -369,6 sha256=b188e30672bdedad5f32d149f58c76ecf7e34e64cd1647aa85b69a72a1bda3f0 @@
+=3
++        HostLocFitLikeId("_TYPE_NAME", font_size == 8 ? 110 : 68); /* PORT: English text (host_loc.c): every type name in the size the widest one needs */
+=3
+@@ -409,26 sha256=1543c37a133debbae125f604aaa38323cb4bd4e43791f99540287021f4ddbd61 @@
+=3
++    HostLocFitLikeIn("EXP. POINTS/", 118); /* PORT: English text (host_loc.c): every label of this box in one letter size */
+=2
++        HostLocFitLikeIn("EXP. POINTS/", 118); /* PORT: English text (host_loc.c): every label of this box in one letter size */
+=3
++    HostLocFitLikeIn("EXP. POINTS/", 118); /* PORT: English text (host_loc.c): every label of this box in one letter size */
+=2
++    HostLocFitLikeIn("EXP. POINTS/", 118); /* PORT: English text (host_loc.c): every label of this box in one letter size */
+=2
++    HostLocFitLikeIn("EXP. POINTS/", 118); /* PORT: English text (host_loc.c): every label of this box in one letter size */
+=3
+-2
++    if (host_loc_active()) { /* PORT: English text (host_loc.c): "LEVEL UP   8159 to L 51": the label needs more room than "あと" did */
++        Font_Printf(x + 186, y + 168, D_8A21D964);
++        Font_Printf(x + 218, y + 168, D_8A21D968);
++    } else {
++        Font_Printf(x + 165, y + 168, D_8A21D964);
++        Font_Printf(x + 195, y + 168, D_8A21D968);
++    }
+=4
+-2
++    if (host_loc_active()) {
++        HostLocRight(x + 178);
++        Font_Printf(x + 0x40, y + 168, D_8A21D978, to_next);
++        Font_Printf(x + 232, y + 168, D_8A21D97C, next_level);
++    } else {
++        Font_Printf(x + 0x40, y + 168, D_8A21D978, to_next);
++        Font_Printf(x + 215, y + 168, D_8A21D97C, next_level);
++    }
+=3
+@@ -507,6 sha256=26b3deda6cfe6e5af5918b8fb84505464c31eeb4403535e9fc03a0beda13a84e @@
+=3
++        if (host_loc_active() && move != -2) { /* PORT: English text (host_loc.c): the name beside its button, every name in one letter size (left of a button: ends just before it; right of one: starts just after it) */
++            s32 e = D_8A203384[i].center ? D_8A203384[i].iconX + base_x : D_8A203384[i].iconX + base_x + 29;
++            s32 avail = D_8A203384[i].center ? e - (D_8A203384[i].boxX + base_x + 6) : (D_8A203384[i].boxX + base_x + 202) - e;
++            HostLocMoveSlot(D_8A203384[i].center, e, avail, 164);
++        }
+=3
+@@ -519,7 sha256=4c895eeb839789fb53eda7c9b9b845026432fd46908792acaea5f64d04207ae1 @@
+=3
+-1
++            if (host_loc_active()) { /* PORT: English text (host_loc.c): the PP in line with the name */
++                if (D_8A203384[i].center) {
++                    HostLocRight(D_8A203384[i].iconX + base_x);
++                    Font_Printf(D_8A203384[i].ppX + base_x, D_8A203384[i].ppY + base_y, D_8A21D990, cur & 0x3F, max);
++                } else {
++                    Font_Printf(D_8A203384[i].iconX + base_x + 29, D_8A203384[i].ppY + base_y, D_8A21D990, cur & 0x3F, max);
++                }
++            } else {
++                Font_Printf(D_8A203384[i].ppX + base_x, D_8A203384[i].ppY + base_y, D_8A21D990, cur & 0x3F, max);
++            }
+=3
+--- a/src/fragments/party_summary/mon_summary.c
++++ b/src/fragments/party_summary/mon_summary.c
+@@ -143,6 sha256=853929bdbec3fc6534961278e0cbcd784af1b2b7b3e605f1c95b25472c21aec9 @@
+=3
++        { extern void HostLocFitLikeId(const char* idpart, s32 width); HostLocFitLikeId("_TYPE_NAME", 72); } /* PORT: English text (host_loc.c): every type name in the size the widest one needs */
+=3
+--- a/src/fragments/lab_pc/pc_sort.c
++++ b/src/fragments/lab_pc/pc_sort.c
+@@ -224,6 sha256=888ccd53fcbced297efd45f1278c8fe4dad6b21505537663a28000aa787c631c @@
+=3
++        { extern void HostLocNameField(void); HostLocNameField(); } /* PORT: English text (host_loc.c): a Pokemon's name in the size of every Pokemon name */
+=3
+--- a/src/fragments/lab_pc/pc_box.c
++++ b/src/fragments/lab_pc/pc_box.c
+@@ -362,6 sha256=9b21316a3d6d924786f08bbf93273cb848bc58f2f39df07b315631ae8c3c2dff @@
+=3
++        { extern void HostLocNameField(void); HostLocNameField(); } /* PORT: English text (host_loc.c): a Pokemon's name in the size of every Pokemon name */
+=3
+@@ -492,6 sha256=56ec9d09209c1b5a513b9a9b95bf6a05f3bda1276484e6f62ee66f8a8deb5ea6 @@
+=3
++        { extern void HostLocNameField(void); HostLocNameField(); } /* PORT: English text (host_loc.c): a Pokemon's name in the size of every Pokemon name */
+=3
+--- a/src/fragments/free_battle_setup/free_battle_setup.c
++++ b/src/fragments/free_battle_setup/free_battle_setup.c
+@@ -433,6 sha256=c16242a27eabb086d8078eeff0a13b243cb302221bd9b4b7a2e9e07f3342d7e4 @@
+=3
++/* PORT: English text (host_loc.c): groups of texts that share one letter size and the place of a move name next to its button. */
++extern void HostLocFitLikeIn(const char* text, s32 width);
++extern void HostLocFitLikeId(const char* idpart, s32 width);
++extern void HostLocMoveSlot(s32 right, s32 edge, s32 avail, s32 fit);
++extern s32 host_loc_active(void);
+=3
+@@ -473,6 sha256=0db9afe4ea5b25b9d4f83cc315116225dd098b7c0e90b07b79678df7e0632b9f @@
+=3
++        HostLocFitLikeId("_TYPE_NAME", 100); /* PORT: English text (host_loc.c): every type name in the size the widest one needs */
+=3
+@@ -581,6 sha256=f6d7baed171bd24a6e441426b39d899e6958f926ee0fe4a9b9373549b6ff1970 @@
+=3
++        { extern void HostLocNameField(void); HostLocNameField(); } /* PORT: English text (host_loc.c): a Pokemon's name in the size of every Pokemon name */
+=3
+@@ -594,15 sha256=e61b9c04220268b8448784286d6a75f76f580183fbe0b45a4c68287acef7a628 @@
+=3
++        HostLocFitLikeIn("DEFENSE", 88); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=1
++        HostLocFitLikeIn("DEFENSE", 88); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=1
++        HostLocFitLikeIn("DEFENSE", 88); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=1
++        HostLocFitLikeIn("DEFENSE", 88); /* PORT: English text (host_loc.c): the four stat names in one letter size */
+=6
++            if (host_loc_active()) { /* PORT: English text (host_loc.c): the name beside its button, all four in one letter size (names left of a button end 6 px before it, names right of one start 6 px after it) */
++                if (D_82009040[i].centered != 0) {
++                    s32 edge = x + D_82009040[i].iconX + 1;
++                    HostLocMoveSlot(1, edge, edge - (x + 8), 158);
++                } else {
++                    s32 edge = x + D_82009040[i].iconX + 26;
++                    HostLocMoveSlot(0, edge, x + 414 - edge, 158);
++                }
++            }
+=3

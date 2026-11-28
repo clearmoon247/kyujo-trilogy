@@ -1,0 +1,19 @@
+Port patch 0010 - report loaded fragments to the host
+Why: the native program does not run a loaded code overlay ("fragment") from the pool: its C code is linked in. Memmap_RelocateFragment tells the host
+where the fragment was loaded (src/platform/host_fragment.c keeps the list), so that a call into the pool finds the native function. The relocation
+itself is the game's own, unchanged (the fragment's image is in the console RAM block, its relocated pointers are console addresses).
+
+--- a/src/memmap.c
++++ b/src/memmap.c
+@@ -113,6 sha256=0ae32da0867985a56be632cb0f9e8c5a4df6a9484bde2b5855949c6d1aa78fd5 @@
+=3
++    /* PORT: the native program does not run the fragment's code from the pool (its C code is linked in); the host keeps a list of where each
++     * loaded fragment is (src/platform/host_fragment.c) so that a call into the pool finds the native function. The relocation below is the game's
++     * own, unchanged: the fragment's image is in the console RAM block, and its relocated pointers are console addresses. */
++    {
++        extern void HostNoteFragmentLoaded(unsigned int id, void* fragment, unsigned int size);
++
++        HostNoteFragmentLoaded(id, fragment, fragment->sizeInRam);
++    }
++
+=3

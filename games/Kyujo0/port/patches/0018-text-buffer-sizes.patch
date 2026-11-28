@@ -1,0 +1,22 @@
+Port patch 0018 - local text buffers sized for the original text encoding
+Why: the game's texts are stored with one or two bytes per character; this port keeps them as UTF-8 (three bytes per kana), so a description is about one and a half times as long as the buffers the game copies it into were sized for. LabItem_DrawHelpText, the item popup in the organize screen and the Pokemon-list item popup copy an item description (up to about 95 bytes in UTF-8) into a stack buffer of 84 or 112 bytes: the copy ran over the saved registers of the function and the program crashed when the cursor moved onto an item with a long description in the organize-items screen (tester report 2026-11-16, reproduced on Linux). The buffers are made 0x200 bytes; nothing else changes.
+
+--- a/src/fragments/lab_pc/lab_items.c
++++ b/src/fragments/lab_pc/lab_items.c
+@@ -968,7 sha256=7c99ec5f47d370ac2cd9768b3a9d6f511e27dcbb90b64e3a32362246ede2ba7c @@
+=3
+-1
++    char sp2C[0x200];
+=3
+@@ -1579,7 sha256=3b3ba0cdf0121300b874d597537f71e77293ee9da6b66cc02d24e86711cb0d52 @@
+=3
+-1
++    char sp2C[0x200];
+=3
+--- a/src/fragments/lab_pokemon_list/popup_menus.c
++++ b/src/fragments/lab_pokemon_list/popup_menus.c
+@@ -1731,7 sha256=cacd57446afcf5aebf7fb034cc3696747aa87da4294650bee09ac03857c2cc5b @@
+=3
+-1
++    char buf[0x200];
+=3

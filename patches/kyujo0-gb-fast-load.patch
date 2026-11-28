@@ -1,0 +1,24 @@
+diff --git a/src/platform/host_settings.c b/src/platform/host_settings.c
+--- a/src/platform/host_settings.c
++++ b/src/platform/host_settings.c
+@@ -87,7 +87,7 @@ int host_pak_time_percent(void)
+     static int dev = -2;   /* development: KYUJO_PAK_PERCENT=<n> overrides the Transfer Pak time (percent of the console's) */
+     if (dev == -2) { const char *e = getenv("KYUJO_PAK_PERCENT"); dev = (e && atoi(e) > 0) ? atoi(e) : -1; }
+     if (dev > 0) return dev;
+-    return host_settings()->pak_real_speed ? 100 : 20;
++    return host_settings()->pak_real_speed ? 100 : 5;
+ }
+ 
+ void host_settings_defaults(HostSettings *s)
+diff --git a/src/ultra/hw_regs.c b/src/ultra/hw_regs.c
+--- a/src/ultra/hw_regs.c
++++ b/src/ultra/hw_regs.c
+@@ -48,7 +48,7 @@ static u32 sPiDomain[8];
+ /* SI: the DMA address register and the interrupt flag live here; PIF RAM and the controllers are in hw_pif.c. */
+ static u32 sSiDramAddr;
+ static unsigned long long sSiDebt;                                  /* Transfer Pak wire time not waited for yet (ns) */
+-#define SI_DEBT_BATCH_NS 3000000ULL                                  /* wait for it once it adds up to 3 ms */
++#define SI_DEBT_BATCH_NS 10000000ULL                                 /* wait for it once it adds up to 10 ms */
+ static u32 sSiIntr;           /* SI_STATUS_INTERRUPT */
+ 
+ /* VI: the registers libultra programs (viswapcontext.c writes all of them each retrace). They are stored for the renderer, which reads

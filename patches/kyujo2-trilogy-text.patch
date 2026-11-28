@@ -1,0 +1,27 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5eae8c0..d1b13c6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -82,6 +82,12 @@ if(BUILD_RUNTIME_TRACE)
+         # The Switch SD card's rename() does not replace a file, so settings and Game Boy saves remove it first there.
+         execute_process(COMMAND patch -s -p1 -i "${CMAKE_SOURCE_DIR}/patches/kyujo2-switch-replace.patch"
+             WORKING_DIRECTORY "${menu_dir}" COMMAND_ERROR_IS_FATAL ANY)
++        # Pokemon Stadium Trilogy: the menu's wording inside the trilogy ("Return to Stadium Selection", the games' own names) and cheats=1 default.
++        if(EXISTS "${CMAKE_SOURCE_DIR}/trilogy/trilogy_text.py")
++            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/trilogy/trilogy_text.py")
++            execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/trilogy/trilogy_text.py" kyujo2 "${menu_dir}/host_menu.c" "${menu_dir}/host_settings.c"
++                COMMAND_ERROR_IS_FATAL ANY)
++        endif()
+         target_compile_definitions(Kyujo2 PRIVATE KYUJO2_SHARED_MENU)
+         target_sources(Kyujo2 PRIVATE native/shared_menu.cpp native/menu_input.c native/windows_cheats.c native/windows_pak.c
+             "${menu_dir}/host_menu.c" "${menu_dir}/host_paths.c" "${menu_dir}/host_settings.c"
+@@ -149,7 +155,8 @@ if(BUILD_RUNTIME_TRACE)
+         set(gpu_output "${CMAKE_CURRENT_BINARY_DIR}/render/gpu_gles.c")
+         add_custom_command(OUTPUT "${gpu_output}" COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/render"
+             COMMAND patch --silent -o "${gpu_output}" "${gpu_core}/gpu_gles.c" "${CMAKE_SOURCE_DIR}/patches/gpu_gles-kyujo2.patch"
+-            DEPENDS "${gpu_core}/gpu_gles.c" "${CMAKE_SOURCE_DIR}/patches/gpu_gles-kyujo2.patch" VERBATIM)
++            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/trilogy/gpu_gles_perf.py" "${gpu_output}"
++            DEPENDS "${gpu_core}/gpu_gles.c" "${CMAKE_SOURCE_DIR}/patches/gpu_gles-kyujo2.patch" "${CMAKE_SOURCE_DIR}/trilogy/gpu_gles_perf.py" VERBATIM)
+         target_sources(Kyujo2 PRIVATE "${gpu_output}" "${gpu_core}/gpu_dispatch.c")
+         set_property(SOURCE "${gpu_output}" APPEND PROPERTY COMPILE_OPTIONS -O2)
+         target_include_directories(Kyujo2 PRIVATE "${gpu_core}" native)

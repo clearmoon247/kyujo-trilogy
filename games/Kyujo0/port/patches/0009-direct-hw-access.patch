@@ -1,0 +1,76 @@
+Port patch 0009 - the game's direct hardware accesses go through the host's register model
+Why: m2c-derived code dereferences KSEG1 addresses (0xA4xxxxxx registers, 0xB0xxxxxx cartridge words) directly. On a PC they are not memory; IO_READ /
+IO_WRITE (port patch 0003) route the same accesses to src/ultra/hw_regs.c, which serves registers and cartridge words from its model and the ROM.
+
+--- a/src/libultra/io/spsetstat.c
++++ b/src/libultra/io/spsetstat.c
+@@ -3,5 sha256=b46de9e43089d2e933e86b61d0fba831fc700ea926590007a516387d37251939 @@
+=3
+-1
++    IO_WRITE(0xA4040010, arg0);
+=1
+--- a/src/libultra/io/aigetstat.c
++++ b/src/libultra/io/aigetstat.c
+@@ -3,5 sha256=b0ebb76c70afb2f94c8bf880b206236d31f7e0c553a0fab2dd295207b3987bd4 @@
+=3
+-1
++    return IO_READ(0xA450000C);
+=1
+--- a/src/libultra/io/spgetstat.c
++++ b/src/libultra/io/spgetstat.c
+@@ -3,5 sha256=2fefbfa76cac4b547e8e8112bdb435f21e06eb85cd5a071509abdb718ee5545a @@
+=3
+-1
++    return IO_READ(0xA4040010);
+=1
+--- a/src/libultra/io/sirawdma.c
++++ b/src/libultra/io/sirawdma.c
+@@ -7,17 sha256=42557ff2c0d3f4d6447712f19bf4a393d8bdd2a79b8b967e042c95a105a2c5ac @@
+=3
+-1
++    if (IO_READ(0xA4800018) & 3) {
+=5
+-1
++    IO_WRITE(0xA4800000, func_80051FD0(arg1));
+=1
+-1
++        IO_WRITE(0xA4800004, 0x1FC007C0);
+=1
+-1
++        IO_WRITE(0xA4800010, 0x1FC007C0);
+=3
+--- a/src/libultra/io/dpgetstat.c
++++ b/src/libultra/io/dpgetstat.c
+@@ -3,5 sha256=424c600f80bb2a5311e70c325b1c51fff31be51e68544187692565fbce2eea67 @@
+=3
+-1
++    return IO_READ(0xA410000C);
+=1
+--- a/src/libultra/os/setfpccsr.c
++++ b/src/libultra/os/setfpccsr.c
+@@ -5,5 sha256=0c5a4498967a621e0b0314b997ee84e14120525b35bb1f74b0d4b447aad7a5c2 @@
+=3
+-1
++    return IO_READ(0xA4500004);
+=1
+--- a/src/libultra/io/dpsetstat.c
++++ b/src/libultra/io/dpsetstat.c
+@@ -3,5 sha256=8ac6957ca3a923f38d0aaa2e925d065be764d13db8f690c7792bf2a920e26fda @@
+=3
+-1
++    IO_WRITE(0xA410000C, arg0);
+=1
+--- a/src/fragments/vs_trainer_panel/vs_trainer_panel.c
++++ b/src/fragments/vs_trainer_panel/vs_trainer_panel.c
+@@ -40,7 sha256=3db6e39655db1c7ca17a83a53c8ddd89d211e7742e0db36037592788de9abc21 @@
+=3
+-1
++    if (!(IO_READ(0xA4600010) & 3) && ((IO_READ(0xB0000D10) & 0xFFFF) != 0x400)) {
+=3
+--- a/src/fragments/vs_results_board/vs_results_board.c
++++ b/src/fragments/vs_results_board/vs_results_board.c
+@@ -47,7 sha256=e2c52838118f7f6acaf114577e913662e0072caa9195c56159aaf8fb62e4e24c @@
+=3
+-1
++    if (!(IO_READ(0xA4600010) & 3) && ((IO_READ(0xB0000800) & 0xFFFF) != 1)) {
+=3

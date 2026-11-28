@@ -1,0 +1,23 @@
+Battle rules window (English text, host_loc.c): in "Choose battle rules" the description under the list is three lines in the Japanese game; the English descriptions of the Lv. 1-30 and Lv. 50-55 rules need four and ran out of the blue box. For English the window and its description box get one line more (28 pixels), and the description announces its box (HostLocBox: wrapped inside the box; HostLocLines: it has room for four lines), so the text is wrapped at full letter size instead of being squeezed. Japanese text and the windows with other line counts are not touched.
+
+--- a/src/fragments/free_battle_setup/free_battle_setup_3.c
++++ b/src/fragments/free_battle_setup/free_battle_setup_3.c
+@@ -226,6 sha256=a7d100fd9fd2fc332e0501732134d7b8de9cfd6051dfcc8c29dd4f86f9b04d68 @@
+=3
++    {
++        extern s32 host_loc_active(void);
++        if (host_loc_active() && description_lines == 3) {
++            height += 28;            /* PORT: English text (host_loc.c): the descriptions of three Japanese lines need four English ones: one line more in the box and the window */
++            description_lines = 4;
++        }
++    }
+=3
+@@ -268,6 sha256=3273f71fe20b52edec4ea3cbcfd26d5b0e9b4626a7264872091bbc6c4ab21105 @@
+=3
++        {
++            extern void HostLocBox(s32 x, s32 width);
++            extern void HostLocLines(s32 lines);
++            HostLocBox(window->window.frame.x + 14, window->window.frame.width - 28); /* PORT: English text (host_loc.c): the lines are wrapped inside the box */
++            HostLocLines(window->descriptionLines);
++        }
+=3

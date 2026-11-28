@@ -1,0 +1,18 @@
+Order select confirmation prompt (English text): draw Yes (x+79) and Re-select (x+175) separately so Re-select sits +41 px right of the second cursor (x+134) and never overlaps the hand icon.
+
+--- a/src/fragments/battle_order_select/battle_order_select.c
++++ b/src/fragments/battle_order_select/battle_order_select.c
+@@ -441,7 sha256=155c57edca24ef2e0ea4478ff9c4a3609d9d2985abe8f79a8172c6aa0d9d4512 @@
+=3
+-1
++        {
++            /* PORT: English text (host_loc.c): draw Yes and Re-select at fixed columns (+41 px right of each cursor at x+38 and x+134) so Re-select never overlaps the hand cursor. */
++            extern s32 host_loc_active(void);
++            if (host_loc_active()) {
++                Font_Printf(x + 79, y + 48, D_82302A74);
++                Font_Printf(x + 175, y + 48, D_82302A7C);
++            } else {
++                Font_Printf(x + 79, y + 48, D_82302A4C);
++            }
++        }
+=3

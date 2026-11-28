@@ -1,0 +1,21 @@
+Port patch 0033 - return the Free Battle frame callback's result
+Why: BgStage_RunUntilCondition keeps drawing while its callback returns zero. FreeBattle_UpdateScreen returns zero in progress and one when the player leaves or completes setup. The void wrapper discarded that result. In the Switch build the generated wrapper put a thread-local storage address in the return register during its epilogue, so the game exited the loop after its first iteration and could enter game state zero.
+How: give FreeBattle_RunFrame the callback's signature and return the result of FreeBattle_UpdateScreen.
+
+--- a/src/fragments/free_battle_setup/free_battle_setup_3.c
++++ b/src/fragments/free_battle_setup/free_battle_setup_3.c
+@@ -92,7 sha256=3e834b80571787919d5e2dce7bf04e6f8cf77510e21f324155b9db0eab00290b @@
+=3
+-1
++s32 FreeBattle_RunFrame(UNUSED u8 fadeMode);
+=3
+--- a/src/fragments/free_battle_setup/free_battle_setup_5.c
++++ b/src/fragments/free_battle_setup/free_battle_setup_5.c
+@@ -694,11 sha256=05507bbb0525e6b4143d5edb4965db8bd167fe628281ab28969aee73e1546570 @@
+=3
+-1
++s32 FreeBattle_RunFrame(UNUSED u8 fadeMode) {
+=3
+-1
++    return FreeBattle_UpdateScreen((FreeBattleScreen*)D_8200AD28);
+=3

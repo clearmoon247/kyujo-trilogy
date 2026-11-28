@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dan B. Cooper
+[Desktop Entry]
+Type=Application
+Name=Kyujo0
+Comment=Native port of the game; needs your own ROM
+Exec=kyujo-flatpak
+Icon=org.kyujo0.Kyujo
+Categories=Game;
+Terminal=false

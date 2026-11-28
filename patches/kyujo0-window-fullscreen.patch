@@ -1,0 +1,23 @@
+diff --git a/src/platform/host_window_shell.c b/src/platform/host_window_shell.c
+--- a/src/platform/host_window_shell.c
++++ b/src/platform/host_window_shell.c
+@@ -15,6 +15,7 @@
+  */
+ #if defined(__wasm__)
+ 
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #include "platform.h"
+@@ -40,7 +41,10 @@ void host_window_present(const unsigned char *rgb, unsigned int w, unsigned int
+ void host_window_graphics_go(void) { shell_graphics_go(); }
+ void host_window_set_backdrop(const unsigned char *rgb, unsigned int w, unsigned int h) { shell_set_backdrop(rgb, w, h); }
+ int host_window_wanted(void) { return 1; }
+-void host_window_prepare(void) {}                             /* the shell made the window before the game started */
++void host_window_prepare(void)
++{
++    if (!getenv("KYUJO_FIXED_WINDOW") && host_settings()->fullscreen) host_window_set_fullscreen(1);
++}
+ const char *host_window_pick_rom(char *buf, unsigned int size) { (void)buf; (void)size; return NULL; }   /* the in-game file browser is used */
+ void host_window_set_fullscreen(int on) { sFull = on; shell_set_fullscreen(on); }
+ int host_window_is_fullscreen(void) { return sFull; }

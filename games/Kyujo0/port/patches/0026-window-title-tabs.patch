@@ -1,0 +1,16 @@
+English window tabs use HostLocTitleWidth to size the tab to its text. HostLocBox tells Font_Printf where to center the title. The rental entry title fits in the space before the Choosing panel.
+
+--- a/src/gb_save.c
++++ b/src/gb_save.c
+@@ -1207,10 sha256=329e51555f0d08c1d4f0163986dd5c3e61836cb7de60f4a11e785ea0eb7a1d23 @@
+=3
++    {
++        extern s32 HostLocTitleWidth(u32 jp, s32 width);
++        width = HostLocTitleWidth((u32)str, width);
++    }
+=4
++    }
++    {
++        extern void HostLocBox(s32 x, s32 width);
++        HostLocBox(text_x, x + 8 + width - text_x); /* PORT: English text (host_loc.c): centred in the tab body */
+=3

@@ -1,0 +1,13 @@
+Port patch 0012 - sqrtf as an instruction
+Why: the original's sqrtf is `#pragma intrinsic(sqrtf)` around a function that calls sqrtf: IDO replaces the call by the CPU's sqrt instruction. Clang ignores
+the pragma, so the function called itself until the stack ran out. It now uses the compiler's own square-root operation.
+
+--- a/src/libultra/gu/sqrtf.c
++++ b/src/libultra/gu/sqrtf.c
+@@ -6,5 sha256=2352a7375de12845f894fe8800cc308ec29aa2af78e410f3f16230524059c55c @@
+=3
+-1
++    /* PORT: IDO turns `sqrtf` into the single instruction sqrt.s (#pragma intrinsic); clang ignores the pragma and this function would call itself.
++     * The element-wise intrinsic is the instruction, without the C library's errno handling. */
++    return __builtin_elementwise_sqrt(value);
+=1

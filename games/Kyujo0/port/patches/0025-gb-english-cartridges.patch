@@ -1,0 +1,43 @@
+Port patch 0025 - the emulator (GB Player) accepts an English Pokemon Red, Blue, Yellow or Green cartridge
+Why: the user wants to play with English cartridges in the Japanese Stadium (Kyujo0). Its emulator identifies a cartridge by a table of the four JAPANESE games (destination 0, Red/Green/Blue 512 KiB, Yellow 1 MiB; the chip type is not compared), so an English cartridge (destination 1, 1 MiB) is "not a supported game" and the loading fails; the bank lists it streams from are for particular Japanese ROM revisions; and its cartridge thread would hand the Stadium's own save code the real English save, which is in the other layout.
+How: (1) GbPak_IdentifyCartridge: when the table has no match, __osHostGbPakIdentifyIntl (src/platform/host_gbpak.c -> host_gbintl.c) answers for an international Red/Green/Blue/Yellow header (1, 2, 3, 4 as the table's own numbers) while an international cartridge is in the pak; otherwise it returns 0 as before. (2) GbEmu_LoadCartridge: for an international cartridge the bank list is NULL: that is the emulator's own path for a cartridge it has no list for (Yellow): the 4 save RAM banks and the whole ROM are copied before play. The slot's header copy is not changed, since the I/O thread compares it with a fresh read. (3) GbPak_IoThreadMain: everything the thread does to the cartridge is the emulator's own access and gets the real save (__osHostGbPakRawRam); between jobs the Stadium's own save code is shown the Japanese-layout view (host_gbintl.c). For a Japanese cartridge all three do nothing.
+Checked by Linux runs with the English Red, Blue, Yellow and Green ROMs and saves (see docs/test guide).
+
+--- a/src/fragments/audio_and_gb_emulator/gb_emu_draw.c
++++ b/src/fragments/audio_and_gb_emulator/gb_emu_draw.c
+@@ -324,6 sha256=1c6044d843d745ae7cb4e952f24475e52949502e61194f0e4377b84955b07b21 @@
+=3
++            {
++                extern void __osHostGbPakRawRam(s32 channel, s32 on);
++                s32 c;
++                for (c = 0; c < 4; c++) {
++                    __osHostGbPakRawRam(c, 0);   /* PORT (patch 0025): before the busy flag is cleared: the next access may be the Stadium's own */
++                }
++            }
+=3
+@@ -333,6 sha256=eaa1c51174bdbbaf078a7044cc3cd32c45b2632a0d1da445d9b8bbd57733115b @@
+=3
++        {
++            extern void __osHostGbPakRawRam(s32 channel, s32 on);
++            __osHostGbPakRawRam(chan, 1);   /* PORT (patch 0025): the emulator's own access to the cartridge gets the real save (host_gbintl.c) */
++        }
+=3
+@@ -1111,6 sha256=f5ed473a7b2984fb3868d7c1411f35c1176383482f60807b3d6cb2bcc78a8b48 @@
+=3
++    }
++    if (i == 0) {
++        extern s32 __osHostGbPakIdentifyIntl(u8* title, u8* hdr);
++        i = __osHostGbPakIdentifyIntl(arg0 + 0x34, buf);   /* PORT (patch 0025): an international cartridge (host_gbintl.c) */
+=3
+@@ -1294,10 sha256=4e52bb26a27a62d7736cc5a5df438bc8501aca7034dd6d210a26cd1e1c82cf16 @@
+=3
+-1
++    {
++        extern s32 __osHostGbPakIsIntl(s32 channel);
++        /* PORT (patch 0025): an international cartridge matches no bank list of a Japanese revision: its whole ROM is copied (the path of the other cartridges
++         * without a list). The header the slot holds is left as it is: the I/O thread compares it with a fresh read. */
++        cur->bankList = __osHostGbPakIsIntl(D_811565A0) ? NULL
++                    : (cur->gameIndex == 4) ? NULL
+=3
++    }
+=3

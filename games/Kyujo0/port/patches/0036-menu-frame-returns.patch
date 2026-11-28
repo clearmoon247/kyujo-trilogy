@@ -1,0 +1,56 @@
+Port patch 0036 - return the List, Party and Registration frame results
+These frame callbacks were declared void even though the stage loop reads their result to decide when to close. Return each menu's update result so its stage stays open until the menu asks to close.
+
+--- a/src/fragments/lab_pokemon_list/pokemon_list_8.c
++++ b/src/fragments/lab_pokemon_list/pokemon_list_8.c
+@@ -761,11 sha256=d5958f273e3f452aca294bd986feffb634af45de0bf9ebc81d12e05ceb99d325 @@
+=3
+-1
++s32 LabPCList_RunFrame(UNUSED u8 fade_mode) {
+=3
+-1
++    return LabPCList_UpdateScreen(&D_8910E3D0);
+=3
+--- a/src/fragments/party_summary/mon_summary.c
++++ b/src/fragments/party_summary/mon_summary.c
+@@ -721,13 sha256=a4e5efa8b9d87286dd15b46e04a6d681e9b5ae0db54db93d4c737bdf751df40d @@
+=3
+-1
++s32 PartyScreen_RunFrame(UNUSED u8 fade_mode) {
+=5
+-1
++    return PartyScreen_Update(&sPartyScreen);
+=3
+@@ -759,7 sha256=a364bec1ac4a487e1607b7b6c1cfafeab915007d29f0046ecb46106751711da8 @@
+=3
+-1
++    BgStage_RunUntilCondition(0, PartyScreen_RunFrame);
+=3
+--- a/src/fragments/party_summary/party_summary.h
++++ b/src/fragments/party_summary/party_summary.h
+@@ -182,7 sha256=a45a3e34324c762de958edefd071afee3c23c415fc1886ca7592f871ca537b23 @@
+=3
+-1
++s32 PartyScreen_RunFrame(u8 fade_mode);
+=3
+--- a/src/fragments/registration/registration.c
++++ b/src/fragments/registration/registration.c
+@@ -1241,16 sha256=f42ea9afd2a5798410bca4294246b8ded8c6fb71241fee89cbd5606af141479a @@
+=3
+-3
++ * Reads input and draws the registration screen. Returns the state machine's exit result
++ * to BgStage_RunUntilCondition.
+=2
+-1
++s32 Registration_RunFrame(UNUSED u8 fade_mode) {
+=3
+-1
++    return Registration_UpdateScreen(D_881030F8);
+=3
+--- a/src/fragments/registration/registration.h
++++ b/src/fragments/registration/registration.h
+@@ -130,7 sha256=b67d500c24ff0c9bf0a338a974e075ef9dcd41c99a5a624908a1572a862097c0 @@
+=3
+-1
++s32 Registration_RunFrame(u8 fade_mode);
+=3

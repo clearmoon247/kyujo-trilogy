@@ -1,0 +1,107 @@
+diff --git a/native/trace.cpp b/native/trace.cpp
+--- a/native/trace.cpp
++++ b/native/trace.cpp
+@@ -55,11 +55,14 @@ int main(int argc, char** argv) {
+         return 2;
+     }
+ #ifdef __SWITCH__
+-    auto data = std::filesystem::path("sdmc:/switch/Kyujo2");
++    auto data = (argc == 3 && argv[2][0]) ? std::filesystem::u8path(argv[2]) : std::filesystem::path("sdmc:/switch/kyujo_trilogy/saves/kyujo2");
+ #else
+     auto data = argc == 3 ? std::filesystem::u8path(argv[2]) : default_data_directory();
+ #endif
+     std::filesystem::create_directories(data);
++#ifdef __SWITCH__
++    setenv("KYUJO2_DATA_DIR", data.string().c_str(), 1);
++#endif
+     start_log_file(data);
+ #ifdef __SWITCH__
+     // The renderer draws on the CPU. The system's boost mode (the one games use on loading screens) runs the CPU at
+diff --git a/native/desktop.cpp b/native/desktop.cpp
+--- a/native/desktop.cpp
++++ b/native/desktop.cpp
+@@ -77,7 +77,8 @@ bool gpu_wanted() {
+ #ifdef __SWITCH__
+     // A file named "software-renderer" in the Kyujo2 folder selects the software renderer.
+     std::error_code ec;
+-    if (std::filesystem::exists("sdmc:/switch/Kyujo2/software-renderer", ec)) return false;
++    const char *d = std::getenv("KYUJO2_DATA_DIR");
++    if (std::filesystem::exists((d && *d ? std::filesystem::path(d) : std::filesystem::path("sdmc:/switch/kyujo_trilogy/saves/kyujo2")) / "software-renderer", ec)) return false;
+ #endif
+     return true;
+ }
+@@ -510,7 +511,7 @@ static void open_window() {
+             // the middle of a battle (each takes up to ~170 ms on the Switch).
+             static const std::string cache_dir =
+ #ifdef __SWITCH__
+-                "sdmc:/switch/Kyujo2";
++                (std::getenv("KYUJO2_DATA_DIR") && *std::getenv("KYUJO2_DATA_DIR")) ? std::getenv("KYUJO2_DATA_DIR") : "sdmc:/switch/kyujo_trilogy/saves/kyujo2";
+ #else
+                 default_data_directory().string();
+ #endif
+diff --git a/native/shared_menu.cpp b/native/shared_menu.cpp
+--- a/native/shared_menu.cpp
++++ b/native/shared_menu.cpp
+@@ -42,7 +42,7 @@
+ namespace {
+ SDL_Window *window;
+ fs::path root;
+-std::string save, self;
++std::string save, self, trilogy_rom;   // trilogy_rom: Pokemon Stadium Trilogy (Switch), the ROM for a Restart
+ std::atomic<bool> paused{};
+ std::mutex pause_mutex, pak_mutex;
+ std::condition_variable resume;
+@@ -274,7 +274,7 @@ extern "C" const char *kyujo2_pak_load(int port,const char *rom,const char *batt
+ }
+ 
+ bool shared_menu::setup(SDL_Window *win,const fs::path &data,const fs::path &rom,int argc,char **argv) {
+-    window=win;root=data;self=argc>0?argv[0]:"";
++    window=win;root=data;self=argc>0?argv[0]:"";trilogy_rom=argc>1?argv[1]:"";
+     host_env("KYUJO_HOME",utf8(root));
+     host_env("KYUJO_CFG",utf8(root/"Kyujo2.cfg"));
+ #if defined(__SWITCH__) || defined(__ANDROID__)
+@@ -343,7 +343,43 @@ void shared_menu::finish() {
+     pak_write_back_all();
+ #ifdef __SWITCH__
+     desktop_shutdown();
+-    if(restarting && !self.empty()) envSetNextLoad(self.c_str(),self.c_str());
++    const char *env_ret = std::getenv("KYUJO_TRILOGY_RETURN_FILE");
++    const std::string marker_path = (env_ret && *env_ret) ? env_ret : "sdmc:/switch/kyujo_trilogy/return-to-menu.txt";
++    const auto slash = marker_path.rfind('/');
++    const std::string quit_path = (slash != std::string::npos ? marker_path.substr(0, slash) : std::string("sdmc:/switch/kyujo_trilogy")) + "/quit-trilogy.txt";
++    if(restarting && !self.empty()) {
++        // Pokemon Stadium Trilogy: inside the trilogy's program (all three games in one .nro) a Restart starts it again with this game
++        static std::string arg;
++        std::ifstream marker(marker_path);
++        if(marker && !trilogy_rom.empty()) arg="\""+self+"\" --game kyujo2 \""+trilogy_rom+"\" \""+utf8(root)+"\"";
++        else arg="\""+self+"\"";
++        Result rc = envSetNextLoad(self.c_str(),arg.c_str());
++        std::fprintf(stderr, "Switch: next load (restart): %s (%s) rc=0x%x\n", self.c_str(), arg.c_str(), (unsigned)rc);
++        std::fflush(stderr);
++    } else {
++        // Pokemon Stadium Trilogy: when the trilogy's menu started the game, it left the path of its own program in this file;
++        // "Return to Stadium Selection" loads that program again (its menu) instead of the Homebrew Menu. The file is used once.
++        std::ifstream f(marker_path);
++        std::string menu;
++        if(std::getline(f,menu) && !menu.empty()) {
++            f.close();
++            std::remove(marker_path.c_str());
++            if(std::remove(quit_path.c_str())==0) {
++                std::fprintf(stderr, "Switch: Quit Stadium Trilogy requested; returning to Homebrew Menu\n");
++                std::fflush(stderr);
++                return;
++            }
++            while(!menu.empty() && (menu.back()=='\r' || menu.back()=='\n')) menu.pop_back();
++            static std::string arg; arg="\""+menu+"\"";
++            static std::string path; path=menu;
++            Result rc = envSetNextLoad(path.c_str(),arg.c_str());
++            std::fprintf(stderr, "Switch: next load: %s (rc=0x%x, Pokemon Stadium Trilogy)\n", path.c_str(), (unsigned)rc);
++            std::fflush(stderr);
++        } else {
++            std::fprintf(stderr, "Switch: no trilogy return marker at %s\n", marker_path.c_str());
++            std::fflush(stderr);
++        }
++    }
+     return;
+ #endif
+     desktop_stop_renderer();

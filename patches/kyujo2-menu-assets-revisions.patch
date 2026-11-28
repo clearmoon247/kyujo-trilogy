@@ -1,0 +1,32 @@
+diff --git a/tools/kyujo-menu-assets.py b/tools/kyujo-menu-assets.py
+index ecb8420..e30bf02 100644
+--- a/tools/kyujo-menu-assets.py
++++ b/tools/kyujo-menu-assets.py
+@@ -44,12 +44,21 @@ def emit(out, name, blob):
+         out.write(','.join(map(str, blob[off:off+24]))+',\n')
+     out.write('};\n')
+ 
++# Pokemon Stadium Trilogy: any of the three US releases. Rev 1 and Rev 2 keep the same files at other offsets (the decomp's yamls/us_rev1,
++# us_rev2: segments fonts and menu_select_ui; the character table moved with the code in Rev 2, which also changed one of its entries).
++# sha1 -> (fonts archive, character table, menu_select_ui)
++RELEASES = {
++    'ed7bef5a306f88c0a6e96b15e71fee2ef32058f3': (0x3ba190, 0x70250, 0x4eb0c0),   # first release
++    '488bb6d112427823d77fcecdd9297fd86875263d': (0x3ba230, 0x70250, 0x4ed630),   # Rev 1
++    '0d3b1d740c6ee6da6923550bf24ad827262fd8c0': (0x3ba730, 0x70390, 0x4edb30),   # Rev 2
++}
+ rom = Path(sys.argv[1]).read_bytes()
+-if sha1(rom).hexdigest() != 'ed7bef5a306f88c0a6e96b15e71fee2ef32058f3':
+-    sys.exit("Kyujo's menu skin requires the supplied US Stadium reference cartridge")
++if sha1(rom).hexdigest() not in RELEASES:
++    sys.exit("Kyujo's menu skin requires the supplied US Stadium reference cartridge (first release, Rev 1 or Rev 2)")
++fonts, glyphs, menu_ui = RELEASES[sha1(rom).hexdigest()]
+ with Path(sys.argv[2]).open('w') as out:
+     for index, name in [(2,'list_font'), (4,'title_font')]:
+-        offset, = struct.unpack_from(">I",rom,0x3ba1a0 + 16*index)
+-        emit(out,name,extract(rom,0x3ba190 + offset))
+-    emit(out,'glyph_table',rom[0x70250:0x70310])
+-    emit(out,'menu_tile',extract(rom,0x4eb0c0)[0xf780:0x10780])
++        offset, = struct.unpack_from(">I",rom,fonts + 0x10 + 16*index)
++        emit(out,name,extract(rom,fonts + offset))
++    emit(out,'glyph_table',rom[glyphs:glyphs + 0xc0])
++    emit(out,'menu_tile',extract(rom,menu_ui)[0xf780:0x10780])

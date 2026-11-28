@@ -1,0 +1,218 @@
+Port patch 0016 - hooks for the English text (src/platform/host_loc.c)
+Why: the game has no translation mechanism. Text is drawn only through Font_Printf / Font_PrintfToDisplayList (a format string plus arguments, formatted by _Printf into a buffer, then drawn glyph by glyph through Font_DrawChar / Font_AddGlyphDisplayList). The host looks the format string up by the bytes the game holds (a table made from the player's own text files; the game's text is not copied here), and does the same for each whole string argument, so a name or a Pokedex entry passed as "%s" is replaced too. The buffer is cleared first so the length of the replaced text can be read back from it (the replaced text is a different length from the original that _Printf counted). The game's font has no advance table (every glyph advances a whole cell), which makes Latin letters twice as wide as they should be: Latin glyphs are drawn shifted left by their blank margin and advance by their ink width. All of this is a no-op while the English table is off (setting language=ja, or no table file): every hook returns its input unchanged.
+
+Also: Font_SetActive passes the letter spacing the game asks for through HostLocSpacing, because Japanese labels use a wide spacing between the letters (to fill a button with two or three kana), which spreads Latin letters out across the whole field.
+
+Also: after formatting, Font_Printf calls HostLocLayout with the Japanese format string (or, for a format that is only "%s", the Japanese bytes of its argument), the active font set and the two next smaller sets. The Japanese text defines the width the box allows; an English text that is wider is wrapped at spaces, a label is centred in its announced box (see patches 0017 and 0019), and a single line that still does not fit is drawn in the next one or two smaller letter sizes (the set index is lowered for this one call and restored after it).
+Font_PortInkWidth: the ink width of a Latin character in the active font set (used by the English instruction ticker of the order screen, port patch 0021).
+
+Text nodes centred with a tab (the names of the battle results board, Font_PrintfToDisplayList): Font_GetCenteredStartX assumed two bytes and a whole cell per character, so an English name, one byte and a proportional width per letter, started too far to the right. With the English table on it now adds up the widths of the letters as they are drawn (Font_PortInkWidth) and centres on that.
+
+--- a/src/font.c
++++ b/src/font.c
+@@ -143,6 sha256=e38b4e48975290b5249f1c2b20422248bde0336ca8fe73aac51a07c6308f9473 @@
+=3
++        {
++            /* PORT: English text (host_loc.c): the extra space between letters that Japanese labels use is too wide for Latin letters, which are proportional now. */
++            extern s32 HostLocSpacing(s32 spacing);
++            arg1 = HostLocSpacing(arg1);
++        }
+=3
+@@ -166,10 sha256=cfdeecb77c96d88252802f65737387b306e1df0c1696dc3e80a5d4121f980b6a @@
+=3
+-1
++  /* PORT: English text (host_loc.c): a Latin glyph is drawn shifted left by its blank left margin and advances by its ink width (the game's font has no advance table: every glyph advances a full cell). */
++  s32 port_first = 0;
++  s32 port_adv = set->advance;
++  s16 ulx;
+=1
+-1
++  s16 lrx;
+=1
++  {
++    extern s32 HostLocGlyph(s32 chr, const u8* tex, s32 width, s32 height, s32 cell_advance, s32* first, s32* advance);
++    HostLocGlyph(chr, set->tex + offset, set->width, set->height, set->advance, &port_first, &port_adv);
++  }
++  ulx = (x - port_first) * 4;
++  lrx = ((x - port_first) + set->advance) * 4;
+=3
+@@ -211,11 sha256=0922657197eeaddb1a7b90f5cd778937195a3c59a2ab9495786c616c93d84725 @@
+=3
+-1
++  return (x + port_adv) + font_context->unk_51;
+=4
++    /* PORT: English text (host_loc.c): a whole string argument ("%s") that has an English version is copied as that version. */
++    extern const char* HostLocChunk(char* buffer, const char* data, u32* size);
++
++    data = HostLocChunk(buffer, data, &size);
+=3
+@@ -236,9 sha256=6c2a3f3fffe47b222c5b9687d4612f6b94259c4569a2b1f71883c945da10d653 @@
+=3
++    /* PORT: English text (host_loc.c): the format string is looked up by its bytes; the buffer is cleared so that the text length can be read back from it. */
++    const char* port_jp = fmt;
++    s32 port_saved_set = -1;
++    FontGlyphSet8001A3E4* port_condensed = NULL;
++    FontGlyphSet8001A3E4 port_saved_fields;
++    s32 port_dx = 0;
++    s32 port_dy = 0;
++    {
++        extern const char* HostLocFormat(const char* fmt, char* buffer, s32 size);
++
++        fmt = HostLocFormat(fmt, (char*)buf, sizeof buf);
++    }
+=1
++    len = _Printf(String_CopyBytesAndAdvance, (char*)buf, fmt, args);
++    {
++        extern s32 HostLocLength(const char* buffer, s32 size, s32 length);
++
++        len = HostLocLength((char*)buf, sizeof buf, len);
++    }
++    {
++        /* PORT: English text (host_loc.c): the box the Japanese text was laid out for is known from the Japanese string and the font set (its width in
++         * cells); the English text is wrapped to that width, a label is centred in it (in the next smaller letter size when a box was announced with
++         * HostLocBox and the label does not fit), and a text that came out with fewer lines is centred in the lines. */
++        extern s32 HostLocLayout(const char* jp, char* buffer, s32 size, s32 length, s32 x, const u8* tex, s32 width, s32 height, s32 cell, s32 spacing, s32 line_height,
++                                 const u8* index_table, const u8* tex2, s32 width2, s32 height2, s32 cell2, const u8* tex3, s32 width3, s32 height3, s32 cell3,
++                                 s32* dx, s32* dy, s32* smaller, s32* squeeze);
++        extern u8 D_8006081F[];
++        FontGlyphSet8001A3E4* port_set = &((FontGlyphSet8001A3E4*)font_context)[font_context->unk_50];
++        FontGlyphSet8001A3E4* port_set2 = port_set - 1;
++        FontGlyphSet8001A3E4* port_set3 = port_set - 2;
++        s32 port_smaller = 0;
++        s32 port_sq = 100;
++        extern s32 HostLocCondense(const u8* tex, s32 width, s32 height, s32 cell, s32 squeeze, const u8* index_table, u8** out_tex, s32* out_width, s32* out_cell);
++        s32 have2 = font_context->unk_50 > 0 && port_set2->tex != NULL;
++        s32 have3 = have2 && font_context->unk_50 > 1 && port_set3->tex != NULL;
++
++        len = HostLocLayout(port_jp, (char*)buf, sizeof buf, len, x, port_set->tex, port_set->width, port_set->height, port_set->advance, font_context->unk_51,
++                            font_context->line_height, D_8006081F, have2 ? port_set2->tex : NULL, have2 ? port_set2->width : 0, have2 ? port_set2->height : 0,
++                            have2 ? port_set2->advance : 0, have3 ? port_set3->tex : NULL, have3 ? port_set3->width : 0, have3 ? port_set3->height : 0,
++                            have3 ? port_set3->advance : 0, &port_dx, &port_dy, &port_smaller, &port_sq);
++        if (port_smaller) {
++            port_saved_set = font_context->unk_50;
++            font_context->unk_50 = port_saved_set - port_smaller;
++            font_context->line_break_flag &= ~2;
++        }
++        if (port_sq < 100) {
++            /* the text does not fit its box: the set that draws it points at a narrower copy of its glyphs until the text is drawn (restored below) */
++            FontGlyphSet8001A3E4* port_eff = &((FontGlyphSet8001A3E4*)font_context)[font_context->unk_50];
++            u8* port_ctex;
++            s32 port_cw;
++            s32 port_cc;
++
++            if (HostLocCondense(port_eff->tex, port_eff->width, port_eff->height, port_eff->advance, port_sq, D_8006081F, &port_ctex, &port_cw, &port_cc)) {
++                port_saved_fields = *port_eff;
++                port_condensed = port_eff;
++                port_eff->tex = port_ctex;
++                port_eff->width = port_cw;
++                port_eff->advance = port_cc;
++                font_context->line_break_flag &= ~2;      /* the glyph tile is set up again for the new width at the next glyph */
++            }
++        }
++        x += port_dx;
++        y += port_dy;
++    }
+=1
+-1
+=3
+@@ -263,6 sha256=b8161d1be87636af7bce4e77d78da2b10e6162e84fe8d2194a95de2f853d34c4 @@
+=3
++    if (port_condensed != NULL) {
++        *port_condensed = port_saved_fields;        /* PORT: back to the font set's own glyphs */
++        font_context->line_break_flag &= ~2;
++    }
++    if (port_saved_set >= 0) {
++        font_context->unk_50 = port_saved_set;     /* PORT: back to the letter size the caller selected */
++        font_context->line_break_flag &= ~2;
++    }
++    {
++        extern void HostLocLayoutDone(void);
++        HostLocLayoutDone();                      /* PORT: the letters are drawn at their own width again */
++    }
+=3
+@@ -274,6 sha256=7028ba45575767b92a9352fdc8a34826b264eb5bec18b78d10171f234ba73749 @@
+=3
++}
++
++/** PORT: English text (host_loc.c): the width of the ink of Latin character `chr` in the active font set (so that a letter can be centred in a column). */
++s32 Font_PortInkWidth(s32 chr) {
++    FontGlyphSet8001A3E4 *set = &((FontGlyphSet8001A3E4 *) font_context)[font_context->unk_50];
++    s32 first = 0;
++    s32 adv = set->advance;
++    extern s32 HostLocGlyph(s32 chr, const u8* tex, s32 width, s32 height, s32 cell_advance, s32* first, s32* advance);
++
++    HostLocGlyph(chr, set->tex + (Font_GetGlyphIndex(chr) * set->width) * set->height, set->width, set->height, set->advance, &first, &adv);
++    return adv;
+=3
+@@ -389,9 sha256=e30857e08e484b164060d9d7e60f978732645df42bf5fb516245b696ef75bc4c @@
+=3
+-1
++    s32 port_first = 0;
++      s32 port_adv = font->advance;
++    Vtx* vtx;
+=2
++
++    {
++        /* PORT: English text (host_loc.c): proportional advance for Latin glyphs, see Font_DrawChar. */
++        extern s32 HostLocGlyph(s32 chr, const u8* tex, s32 width, s32 height, s32 cell_advance, s32* first, s32* advance);
++        HostLocGlyph(chr, font->file + offset, font->width, font->height, font->advance, &port_first, &port_adv);
++    }
++    vtx = Font_AllocGlyphQuad(x - (port_first * scale_x) / 100, y, scale_x, scale_y, (u8*)font);
+=3
+@@ -403,7 sha256=46a969a9f1e7f3f1d8b1b11e7a2ce04bc3b040fcbe063a53fba9d71f16eded8d @@
+=3
+-1
++    return ((port_adv + font_context->unk_51) * scale_x) / 100;
+=3
+@@ -452,6 sha256=ff26fb31a443a2fcc6db9692f81a941d281d9fd2de00dc7c56b4bf08db150eea @@
+=3
++    {
++        /* PORT: English text (host_loc.c): the width is that of the letters as they are drawn (Latin letters are proportional, one byte each), not half the byte count
++         * times the cell: the names of the battle results board started too far to the right */
++        extern s32 host_loc_active(void);
++        extern s32 Font_PortInkWidth(s32 chr);
++        if (host_loc_active()) {
++            const u8* q = (const u8*)str;
++            s32 total = 0;
++
++            while (*q != 0) {
++                if (*q >= 0x80 && q[1] != 0) {
++                    total += width;
++                    q += 2;
++                } else {
++                    total += ((Font_PortInkWidth(*q) + font->spacing) * scale) / 100;
++                    q++;
++                }
++            }
++            return x - (total >> 1);
++        }
++    }
++
+=3
+@@ -471,10 sha256=aca3b318b1eff6affdca4ec4c4ac63561c50e97a1de4875b4b6fd057b4cb6d92 @@
+=3
++    const char* port_jp = fmt;
++
++    /* PORT: English text (host_loc.c): the format string is looked up by its bytes; the buffer is cleared so that the text length can be read back from it. */
++    {
++        extern const char* HostLocFormat(const char* fmt, char* buffer, s32 size);
++
++        fmt = HostLocFormat(fmt, (char*)buf, sizeof buf);
++    }
+=4
++    {
++        extern s32 HostLocLength(const char* buffer, s32 size, s32 length);
++
++        len = HostLocLength((char*)buf, sizeof buf, len);
++    }
++    {
++        /* PORT: English text (host_loc.c): the quads can be made narrower, so an English text that is wider than the Japanese one it replaces is squeezed. */
++        extern s32 HostLocFitScale(const char* jp, const char* buffer, s32 length, const u8* tex, s32 width, s32 height, s32 cell, s32 spacing, const u8* index_table,
++                                   s32 scale_x);
++        extern u8 D_8006081F[];
++        FontGlyphSet8001A3E4* port_set = &((FontGlyphSet8001A3E4*)font_context)[font_context->unk_50];
++
++        scale_x = HostLocFitScale(port_jp, (char*)buf, len, port_set->tex, port_set->width, port_set->height, port_set->advance, font_context->unk_51, D_8006081F,
++                                  scale_x);
++    }
+=3

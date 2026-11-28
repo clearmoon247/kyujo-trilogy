@@ -1,0 +1,19 @@
+# downloaded tools and sources, builds and packages: never committed
+/.work/
+/build/
+/dist/
+/work/
+/Game/
+/Packages/
+/roms/*
+!/roms/PUT-YOUR-ROMS-HERE.txt
+# game files and anything made from them
+*.z64
+*.n64
+*.v64
+*.gb
+*.gbc
+*.sav
+*.srm
+*.bak
+trilogy.cfg

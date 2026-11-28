@@ -1,0 +1,22 @@
+Port patch 0011 - HW_REG (direct hardware access) through the host
+Why: HW_REG() in include/macros.h dereferences 0xA4xxxxxx / 0xA5xxxxxx. Natively that is not memory. Every use that gets executed now stops the program and
+names the register (src/ultra/hw_regs.c: HostHwDirectAccess); the one use the game really reaches (the audio manager's read of AI_LEN) uses IO_READ.
+The rest are 64DD drive code (libleo), which never runs without a drive.
+
+--- a/include/macros.h
++++ b/include/macros.h
+@@ -18,7 sha256=aa6db70deb82ff0409fd35d96e022ef44f5b91f99e0dacb57b1c340b8d104599 @@
+=3
+-1
++/* PORT: on a PC the hardware registers are not memory, so this direct access cannot work. Any use that is actually executed stops the
++ * program and names the register (src/ultra/hw_regs.c: HostHwDirectAccess). The places the game really reaches use IO_READ instead. */
++extern void* HostHwDirectAccess(unsigned int reg);
++#define HW_REG(reg, type) (*(volatile type*)HostHwDirectAccess((unsigned int)(reg)))
+=3
+--- a/src/audio_manager.c
++++ b/src/audio_manager.c
+@@ -564,7 sha256=bbe4094e4ace9875d2f171d5f340032b225caeb40dfd3f19586234a1224025ee @@
+=3
+-1
++    samples_left = IO_READ(AI_LEN_REG) >> 2; // PORT: the register is read through the host's audio model
+=3

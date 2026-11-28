@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Pokemon Stadium Trilogy for Android: the trilogy's menu, and the three games' own activities, each in a process of its own (a game's native
+     state is made for one run per process; its activity ends its process when it closes). No permission is needed: the game files come in through
+     the system's folder picker. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.stadiumtrilogy.app"
+    android:installLocation="internalOnly">
+
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <application
+        android:label="Kyujo Trilogy"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:extractNativeLibs="true"
+        android:isGame="true"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+
+        <activity
+            android:name="org.stadiumtrilogy.app.TrilogyActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="org.kyujo0.app.GameActivity"
+            android:exported="false"
+            android:process=":kyujo0"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|navigation|layoutDirection|locale|fontScale|colorMode" />
+
+        <activity
+            android:name="org.kyujo.app.GameActivity"
+            android:exported="false"
+            android:process=":kyujo"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|navigation|layoutDirection|locale|fontScale|colorMode" />
+
+        <activity
+            android:name="org.kyujo2.game.Game"
+            android:exported="false"
+            android:process=":kyujo2"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|keyboard|keyboardHidden|screenSize|screenLayout|uiMode|navigation|density" />
+    </application>
+</manifest>

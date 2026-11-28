@@ -1,0 +1,16 @@
+Port patch 0031 - func_80037F68 returns the sound handle it gets from func_80037508
+Why: Audio_StartMusicTrack and the sound bank loader keep the result of func_80037F68 as the handle of the music that plays (D_800FD608), and later fade it out, change its volume and stop it with that handle. The decomp has the function as `void` and ends it with a call whose result is simply left in $v0, which is where the callers pick it up on the console. In the WebAssembly build a call must match the definition exactly, a void function has no result, and the callers got 0: the handle was lost, so Audio_FadeOutAll (0 = no sound) faded nothing, the song's volume was never set, and Audio_StartMusicTrack's check "is the old music still playing" could not stop it. The old song's channels went on running when the next song was decompressed over their data and the game stopped in the audio thread (Free Battle, team selection).
+How: the function is declared and defined as returning s32 and returns what func_80037508 returns.
+
+--- a/src/libnumus/player.c
++++ b/src/libnumus/player.c
+@@ -1083,7 sha256=b80b246513b16c311fde580c17c6cdb271e7157ac1624e189620f6959e4fcabe @@
+=3
+-1
++s32 func_80037F68(void* arg0, s32* arg1) { // PORT (patch 0031): returns the sound handle (void in the decomp, but Audio_StartMusicTrack uses it)
+=3
+@@ -1091,7 sha256=7e165a7352587cf74a1fee664410af71143236883dd3e574585b1da282753d86 @@
+=3
+-1
++    return func_80037508(arg1);
+=3

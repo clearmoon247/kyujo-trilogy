@@ -1,0 +1,120 @@
+diff --git a/shell/sdl/main_sdl.c b/shell/sdl/main_sdl.c
+--- a/shell/sdl/main_sdl.c
++++ b/shell/sdl/main_sdl.c
+@@ -794,6 +794,43 @@ static void make_dirs(const char *path)
+     mkdir(tmp, 0777);
+ }
+ 
++#ifdef __SWITCH__
++/* Pokemon Stadium Trilogy: when the trilogy's menu started this game, it left the path of its own .nro in the file named by
++ * KYUJO_TRILOGY_RETURN_FILE (next to the .nro). "Return to Stadium Selection" then loads that menu again instead of the Homebrew Menu. */
++static const char *trilogy_return_path(void)
++{
++    const char *e = getenv("KYUJO_TRILOGY_RETURN_FILE");
++    return (e && e[0]) ? e : "sdmc:/switch/kyujo_trilogy/return-to-menu.txt";
++}
++static void trilogy_quit_host_path(const char *ret_path, char *out, size_t n)
++{
++    const char *sl = strrchr(ret_path, '/');
++    if (sl) snprintf(out, n, "%.*s/quit-trilogy.txt", (int)(sl - ret_path), ret_path);
++    else snprintf(out, n, "sdmc:/switch/kyujo_trilogy/quit-trilogy.txt");
++}
++static void trilogy_return(void)
++{
++    char path[768], arg[800], qpath[1024];
++    const char *rfile = trilogy_return_path();
++    Result rc;
++    FILE *f = fopen(rfile, "r");
++    if (!f) { fprintf(stderr, "sdl: trilogy_return: no marker at %s\n", rfile); return; }
++    if (!fgets(path, sizeof path, f)) path[0] = 0;
++    fclose(f);
++    remove(rfile);
++    trilogy_quit_host_path(rfile, qpath, sizeof qpath);
++    if (remove(qpath) == 0) {
++        fprintf(stderr, "sdl: Quit Stadium Trilogy requested (%s); returning to Homebrew Menu\n", qpath);
++        return;
++    }
++    path[strcspn(path, "\r\n")] = 0;
++    if (!path[0]) return;
++    snprintf(arg, sizeof arg, "\"%s\"", path);
++    rc = envSetNextLoad(path, arg);
++    fprintf(stderr, "sdl: next load: %s (rc=0x%x, Pokemon Stadium Trilogy)\n", path, (unsigned)rc);
++}
++#endif
++
+ int main(int argc, char **argv)
+ {
+     CoreFront fr;
+@@ -807,15 +844,31 @@ int main(int argc, char **argv)
+     SDL_Event ev;
+ 
+ #ifdef __SWITCH__
++    if (!sHeapSize) {
++        /* Pokemon Stadium Trilogy: __libnx_initheap runs in the primary module only; recover the heap bounds here so the end-of-run check succeeds. */
++        extern char *fake_heap_start;
++        extern char *fake_heap_end;
++        if (envHasHeapOverride()) {
++            sHeapBase = (char *)envGetHeapOverrideAddr();
++            sHeapSize = envGetHeapOverrideSize();
++        } else if (fake_heap_end > fake_heap_start) {
++            sHeapBase = fake_heap_start;
++            sHeapSize = (unsigned long long)(fake_heap_end - fake_heap_start);
++        }
++        if (fake_heap_end > fake_heap_start) {
++            sHeapStart = fake_heap_start;
++            sHeapGood = (unsigned long long)(fake_heap_end - fake_heap_start);
++        }
++    }
+     root = "sdmc:/";
+     home = "/switch/kyujo";
+     socketInitializeDefault();
+     nxlinkStdio();
+ #endif
+     gargv[0] = "kyujo";
+     sSelfPath = argc > 0 ? argv[0] : NULL;                      /* hbmenu: the .nro's own path; Linux: how the program was started */
+ #ifdef __SWITCH__
+-    argc = 1;                                                   /* hbmenu and nxlink pass their own arguments (the file's path ...): none of them is meant for the game */
++    if (!getenv("KYUJO_TRILOGY_RETURN_FILE")) argc = 1;         /* hbmenu/nxlink pass their own args; keep --root/--home/--rom when started by the trilogy */
+ #endif
+ #ifdef __ANDROID__
+     {   /* the app's own folder (GameActivity.getArguments passes --root and --home); without them the files folder of the app is used */
+@@ -1113,7 +1164,7 @@ int main(int argc, char **argv)
+         unsigned long long at, len, bad_bytes, first_bad;
+         unsigned blocks, bad_blocks, t = 0, p = 0, a2 = 0;
+         heap_runs((unsigned long long)(uintptr_t)sHeapBase, sHeapSize, &at, &len, &blocks, &bad_blocks, &bad_bytes, &first_bad, &t, &p, &a2);
+-        sHeapDamaged = len < HEAP_ENOUGH;
++        sHeapDamaged = sHeapSize > 0 && len < HEAP_ENOUGH;
+         fprintf(stderr, "sdl: heap check at the end: largest stretch of ordinary pages %llu MiB at %llX, %u block(s) in all, %u locked or otherwise changed (%llu MiB); %s\n", len >> 20, at, blocks,
+                 bad_blocks, bad_bytes >> 20, sHeapDamaged ? "TOO LITTLE LEFT for another start in this process" : "enough for another start");
+         if (sHeapDamaged) exit_code = 100;
+@@ -1128,10 +1179,17 @@ int main(int argc, char **argv)
+ #endif
+     if (atomic_load(&sRestart)) {
+ #ifdef __SWITCH__
+-        char arg[1100];
+-        snprintf(arg, sizeof arg, "\"%s\"", sSelfPath);
++        char arg[2048];
++        if (getenv("KYUJO_TRILOGY_RETURN_FILE")) {
++            const char *gid = getenv("KYUJO_TRILOGY_GAME");
++            int k, pos = snprintf(arg, sizeof arg, "\"%s\" --game %s --root \"%s\" --home \"%s\"", sSelfPath, (gid && gid[0]) ? gid : "kyujo", root, home);
++            for (k = 1; k < gargc && pos > 0 && (size_t)pos < sizeof arg - 4; k++)
++                pos += snprintf(arg + pos, sizeof arg - (size_t)pos, " \"%s\"", gargv[k]);
++        } else {
++            snprintf(arg, sizeof arg, "\"%s\"", sSelfPath);
++        }
+         envSetNextLoad(sSelfPath, arg);                         /* the loader starts it when this process has ended (the exit below) */
+-        fprintf(stderr, "sdl: next load: %s\n", sSelfPath);
++        fprintf(stderr, "sdl: next load: %s (%s)\n", sSelfPath, arg);
+         fflush(stderr);
+         exit_code = 0;
+ #else
+@@ -1144,6 +1202,9 @@ int main(int argc, char **argv)
+ #endif
+ #endif
+     }
++#ifdef __SWITCH__
++    if (!atomic_load(&sRestart)) trilogy_return();                  /* Pokemon Stadium Trilogy: back to Stadium Selection instead of the Homebrew Menu */
++#endif
+     if (exit_code == 100) exit_code = 0;                            /* (only the Switch ends the process differently for "quit and close"; elsewhere both are the same) */
+     fprintf(stderr, "sdl: returning to the launcher\n");           /* the last line of a run that ended the normal way (the next start looks for it) */
+     fflush(stderr);

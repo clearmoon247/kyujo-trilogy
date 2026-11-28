@@ -1,0 +1,14 @@
+Port patch 0013 - JPEG quantisation-table addresses
+Why: the original masks the address of three stack buffers with 0x1FFFFFFF to make a physical address; here the stack is native memory outside the console RAM block, so the mask would corrupt it. The address is now stored unchanged and the JPEG task reader resolves it.
+
+--- a/src/jpeg_stream.c
++++ b/src/jpeg_stream.c
+@@ -144,9 sha256=4b49209286cb9d0683580dc8cb0dc03e23e521cf96cc5f55324f7cbcf315b3c4 @@
+=3
+-3
++    /* PORT: the tables are on the caller's stack, which on the console is in RAM (so masking gives the physical address) but here is native
++     * memory whose address has bits above 0x1FFFFFFF. The task's reader (host_jpeg_task) takes the address as it is. */
++    arg0->qTableYPtr = (u32)&arg1[0];
++    arg0->qTableUPtr = (u32)&arg1[1];
++    arg0->qTableVPtr = (u32)&arg1[1];
+=3

@@ -1,0 +1,23 @@
+Port patch 0019 - English labels: tell the text layout the box a label belongs to (buttons, Battle Mode cards)
+Why: same reason as patch 0017. A labelled button (Yes / No, Rental, ...: Window_DrawLabeled) and the two cards of the Battle Mode window (Free Battle, Tournament: FreeBattle_DrawBattleModeCard) were laid out for two to four kana; an English label is wider or narrower and is placed by the left edge of the old text, so "No" sat at the left of its button, "Tournament" stuck out of its card and "Free Battle" was off centre. The call that draws the label announces the inside of the button or the width of the picture first (HostLocBox); Font_Printf centres the English label in that width and draws it in a smaller letter size when it still does not fit. Japanese text is untouched.
+
+--- a/src/gb_save.c
++++ b/src/gb_save.c
+@@ -772,6 sha256=156f9f51afc6552bce309d73991aed7b9ece00536a80b227db441073918d6b94 @@
+=3
++    {
++        /* PORT: English text (host_loc.c): the label is centred in its button, in a smaller letter size when it does not fit. */
++        extern void HostLocBox(s32 x, s32 width);
++        HostLocBox(arg0->x + 3, arg0->width - 6);
++    }
+=3
+--- a/src/fragments/free_battle_setup/free_battle_setup_3.c
++++ b/src/fragments/free_battle_setup/free_battle_setup_3.c
+@@ -928,6 sha256=f194ec0785bb7c543ff4ddba1767faca02aa57d5ee9195066de35c6d42d15560 @@
+=3
++    {
++        /* PORT: English text (host_loc.c): the label is centred under the picture, in a smaller letter size when it does not fit. */
++        extern void HostLocBox(s32 x, s32 width);
++        HostLocBox(x + 16, 152);
++    }
+=3

@@ -1,0 +1,44 @@
+Order screen of a battle (English text, host_loc.c): the vertical instruction on the right is 53 Japanese characters drawn one by one (not a printf), so it is not found in the text table. In English the instruction is drawn from an English string, one letter per row, centred in the column, scrolling at the same speed; the loop wraps at the English text length.
+
+--- a/src/fragments/battle_order_select/battle_order_select.c
++++ b/src/fragments/battle_order_select/battle_order_select.c
+@@ -85,6 sha256=230ccd9d80400f428ba8d22bd4f44e3b48d2fdffc6c50d3327c42ae04b7f04e6 @@
+=3
++    {
++        /* PORT: English text (host_loc.c): the instruction is English letters stacked one under the other, as the Japanese text is written; the Japanese text has 53
++         * characters, the English one has its own length. */
++        extern s32 host_loc_active(void);
++        extern s32 Font_PortInkWidth(s32 chr);
++        static const char sEnglishTournament[] = "Choose 3 Pokemon.   The Pokemon you send out depends on the button you press.   ";
++        static const char sEnglishFree[] = "Decide the order of your Pokemon.   The Pokemon you send out depends on the button you press.   ";
++        static s32 sEnglishTick;
++
++        if (host_loc_active()) {
++            const char* msg = idx ? sEnglishFree : sEnglishTournament;
++            s32 n = idx ? (s32)sizeof(sEnglishFree) - 1 : (s32)sizeof(sEnglishTournament) - 1;
++            s32 pos;
++
++            sEnglishTick += 1;
++            if (sEnglishTick >= n * 24) {
++                sEnglishTick = 0;
++            }
++            var_s4 = 48 - (sEnglishTick % 24);
++            pos = sEnglishTick / 24;
++            for (i = 0; i < 16; i++) {
++                s32 ch = msg[pos];
++
++                if (ch != ' ') {
++                    Font_DrawCharAt(563 + (24 - Font_PortInkWidth(ch)) / 2, var_s4, ch);
++                }
++                pos += 1;
++                if (pos >= n) {
++                    pos = 0;
++                }
++                var_s4 += 24;
++            }
++            Font_EndTexturedTextRendering();
++            gDPSetScissorFrac(gDisplayListHead++, G_SC_NON_INTERLACE, 0, 0, sp4C->width * 4.0f, sp4C->height * 4.0f);
++            return;
++        }
++    }
+=3

@@ -1,0 +1,224 @@
+diff --git a/shell/core/core_host.c b/shell/core/core_host.c
+--- a/shell/core/core_host.c	2026-11-24 18:11:36.858034518 -0500
++++ b/shell/core/core_host.c	2026-11-24 18:11:36.858194181 -0500
+@@ -72,6 +72,10 @@
+ static atomic_uint sGeneration = 1;                /* counts the instances made by core_init and core_reset (a thread's shadow stack belongs to one of them) */
+ static atomic_int sLive;                          /* threads started by the core (game threads, device threads, the sampler) that have not left yet */
+ static __thread int tCounted;
++#ifdef __SWITCH__
++static pthread_t sSampler;
++static int sSamplerStarted;
++#endif
+ static void thread_die(void)                      /* called without the wasm lock */
+ {
+     tHasLock = 0;
+@@ -110,7 +114,17 @@
+     pthread_attr_init(&at);
+     pthread_attr_setstacksize(&at, 64 * 1024);
+     atomic_fetch_add(&sLive, 1);
+-    if (pthread_create(&th, &at, sampler_main, NULL) == 0) pthread_detach(th); else atomic_fetch_sub(&sLive, 1);
++    if (pthread_create(&th, &at, sampler_main, NULL) == 0) {
++#ifdef __SWITCH__
++        sSampler = th;
++        sSamplerStarted = 1;
++#else
++        pthread_detach(th);
++#endif
++    } else {
++        atomic_fetch_sub(&sLive, 1);
++    }
++    pthread_attr_destroy(&at);
+ }
+ void core_profile_start(void) { pthread_once(&sTickerOnce, sampler_start); }
+ 
+@@ -290,7 +304,18 @@
+ void w2c_shell_cond_broadcast(struct w2c_shell *s, uint32_t c) { (void)s; pthread_cond_broadcast(cnd(c)); }
+ 
+ /* ---- threads ---------------------------------------------------------------------------------------------------------------------- */
+-typedef struct { uint32_t fn, arg, stack_top; } ThreadStart;
++typedef struct ThreadStart {
++    uint32_t fn, arg, stack_top;
++#ifdef __SWITCH__
++    pthread_t thread;
++    struct ThreadStart *next;
++#endif
++} ThreadStart;
++
++#ifdef __SWITCH__
++/* libnx's pthread implementation ignores the detach attribute. Record the handles under the wasm lock and join them once the core is stopped. */
++static ThreadStart *sThreads;
++#endif
+ 
+ void core_trap_report(const char *where, wasm_rt_trap_t code)
+ {
+@@ -305,19 +330,22 @@
+ 
+ static void *thread_main(void *p)
+ {
+-    ThreadStart s = *(ThreadStart *)p;
++    const ThreadStart *s = p;
++    uint32_t fn = s->fn, arg = s->arg, stack_top = s->stack_top;
+     wasm_rt_trap_t trap;
++#ifndef __SWITCH__
+     free(p);
++#endif
+     tCounted = 1;                                            /* counted in sLive by w2c_shell_thread_start */
+     wasm_rt_init_thread();
+-    tSavedSp = s.stack_top;
++    tSavedSp = stack_top;
+     core_lock_take();
+     trap = (wasm_rt_trap_t)wasm_rt_impl_try();
+     if (trap) {
+         core_trap_report("a game thread", trap);
+         core_exit(70);
+     } else {
+-        w2c_kyujo_core_thread_entry(&gCore.inst, s.fn, s.arg);
++        w2c_kyujo_core_thread_entry(&gCore.inst, fn, arg);
+     }
+     core_lock_drop();
+     if (tCounted) { tCounted = 0; atomic_fetch_sub(&sLive, 1); }
+@@ -327,18 +355,51 @@
+ void w2c_shell_thread_start(struct w2c_shell *sh, uint32_t entry, uint32_t arg, uint32_t stack_top)
+ {
+     ThreadStart *s = malloc(sizeof *s);
++    static const size_t stack_sizes[] = { 2u << 20, 1u << 20 };
+     pthread_attr_t a;
+     pthread_t t;
++    int rc;
+     (void)sh;
++    if (!s) {
++        fprintf(stderr, "core: cannot allocate the start record for thread %u\n", entry);
++        core_exit(1);
++    }
+     s->fn = entry;
+     s->arg = arg;
+     s->stack_top = (stack_top + 15u) & ~15u;
+-    pthread_attr_init(&a);
+-    pthread_attr_setstacksize(&a, 2u << 20);                 /* native stack: wasm2c code recurses like the original, with larger frames */
+-    pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+-    atomic_fetch_add(&sLive, 1);
+-    if (pthread_create(&t, &a, thread_main, s) != 0) { fprintf(stderr, "core: pthread_create failed\n"); abort(); }
+-    pthread_attr_destroy(&a);
++    rc = pthread_attr_init(&a);
++    if (rc == 0) {
++#ifndef __SWITCH__
++        rc = pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
++#endif
++        if (rc == 0) {
++            /* Keep the native stack for wasm2c frames. A reused Switch loader may have too little contiguous memory for it. */
++            for (size_t i = 0; i < sizeof stack_sizes / sizeof stack_sizes[0]; i++) {
++                rc = pthread_attr_setstacksize(&a, stack_sizes[i]);
++                if (rc != 0) break;
++                atomic_fetch_add(&sLive, 1);
++                rc = pthread_create(&t, &a, thread_main, s);
++                if (rc == 0) {
++#ifdef __SWITCH__
++                    s->thread = t;
++                    s->next = sThreads;
++                    sThreads = s;
++#endif
++                    pthread_attr_destroy(&a);
++                    if (i) fprintf(stderr, "core: thread %u started with a %zu KiB stack\n", entry, stack_sizes[i] >> 10);
++                    return;
++                }
++                atomic_fetch_sub(&sLive, 1);
++                fprintf(stderr, "core: pthread_create for thread %u (stack %zu KiB) failed: %d (%s)\n",
++                        entry, stack_sizes[i] >> 10, rc, strerror(rc));
++                if (rc != EAGAIN && rc != ENOMEM) break;
++            }
++        }
++        pthread_attr_destroy(&a);
++    }
++    free(s);
++    fprintf(stderr, "core: cannot start thread %u: %d (%s)\n", entry, rc, strerror(rc));
++    core_exit(1);
+ }
+ 
+ void w2c_shell_thread_exit(struct w2c_shell *sh)
+@@ -498,6 +559,28 @@
+         { struct timespec t = { 0, 5000000 }; nanosleep(&t, NULL); }
+         waited += 5;
+     }
++#ifdef __SWITCH__
++    if (atomic_load(&sLive) == 0) {
++        while (sThreads) {
++            ThreadStart *s = sThreads;
++            int rc = pthread_join(s->thread, NULL);
++            if (rc != 0) {
++                fprintf(stderr, "core: cannot join thread %u: %d (%s)\n", s->fn, rc, strerror(rc));
++                return 1;
++            }
++            sThreads = s->next;
++            free(s);
++        }
++        if (sSamplerStarted) {
++            int rc = pthread_join(sSampler, NULL);
++            if (rc != 0) {
++                fprintf(stderr, "core: cannot join the sampler thread: %d (%s)\n", rc, strerror(rc));
++                return 1;
++            }
++            sSamplerStarted = 0;
++        }
++    }
++#endif
+     return atomic_load(&sLive);
+ }
+ 
+diff --git a/shell/sdl/main_sdl.c b/shell/sdl/main_sdl.c
+--- a/shell/sdl/main_sdl.c	2026-11-24 18:11:36.862967924 -0500
++++ b/shell/sdl/main_sdl.c	2026-11-24 18:11:36.863170980 -0500
+@@ -594,6 +594,7 @@
+ /* ---- the game thread, leaving ------------------------------------------------------------------------------------------------------- */
+ static int sGameExit = -1;
+ static pthread_t sGameThread;
++static int sGameThreadStarted;
+ static int sArgc;
+ static char **sArgv;
+ static atomic_int sQuit;
+@@ -722,6 +723,7 @@
+         rc = pthread_create(&sGameThread, &attr, game_main, NULL);
+         pthread_attr_destroy(&attr);
+         if (rc == 0) {
++            sGameThreadStarted = 1;
+             if (i) fprintf(stderr, "sdl: the game thread started on try %u (stack %u KiB)\n", i + 1, sizes[i] >> 10);
+             return 1;
+         }
+@@ -746,6 +748,7 @@
+     fflush(stderr);
+     if (left != 0 || !atomic_load(&sGameGone)) return 0;
+     pthread_join(sGameThread, NULL);
++    sGameThreadStarted = 0;
+     gles_quiesce();
+     atomic_store(&sRingWr, atomic_load(&sRingRd));              /* no sound of the old game is left to play */
+     if (core_reset() != 0) { fprintf(stderr, "sdl: the core could not be reset\n"); return 0; }
+@@ -834,6 +837,7 @@
+ int main(int argc, char **argv)
+ {
+     CoreFront fr;
++    int threads_left = 0;
+     GlesHost host;
+     const char *root = ".", *home = "/";
+     int i, gargc = 1, have_rom = 0, win_w = 1280, win_h = 720, exit_code = 0;
+@@ -1118,10 +1122,10 @@
+     fprintf(stderr, "sdl: leaving (exit code %d)\n", exit_code);
+     fflush(stderr);
+     {   /* every thread of the game must be gone before the process returns to the Switch's loader (see core_threads_stop); elsewhere it is just tidy */
+-        int left = core_threads_stop(1500);
+-        fprintf(stderr, "sdl: game threads stopped (%d did not leave in time)\n", left);
++        threads_left = core_threads_stop(1500);
++        fprintf(stderr, "sdl: game threads stopped (%d did not leave in time)\n", threads_left);
+         fflush(stderr);
+-        if (sGameExit >= 0) pthread_join(sGameThread, NULL);      /* the game's own thread has ended: frees its stack and kernel handle */
++        if (sGameThreadStarted && threads_left == 0) pthread_join(sGameThread, NULL);
+     }
+     atomic_store(&sPaused, 0);
+     if (sAudio) SDL_CloseAudioDevice(sAudio);
+@@ -1171,7 +1175,7 @@
+                 bad_blocks, bad_bytes >> 20, sHeapDamaged ? "TOO LITTLE LEFT for another start in this process" : "enough for another start");
+         if (sHeapDamaged) exit_code = 100;
+     }
+-    if ((exit_code == 100 && !atomic_load(&sRestart)) || sHeapDamaged) {
++    if ((exit_code == 100 && !atomic_load(&sRestart)) || sHeapDamaged || threads_left) {
+         /* "Quit and close the software" (or a heap that cannot be reused): end the process through the applet service's own exit, like hbmenu does. */
+         __nx_applet_exit_mode = 1;
+         fprintf(stderr, "sdl: closing the software\n");

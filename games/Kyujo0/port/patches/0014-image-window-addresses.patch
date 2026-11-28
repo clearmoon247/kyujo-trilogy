@@ -1,0 +1,24 @@
+Port patch 0014 - addresses inside the native program image, and function pointers in the WebAssembly build
+Why: (1) data the native program keeps in its own image (a function-local static array such as the Pokemon preview scene layout) is not in console RAM, and the original names of such data are not reliable addresses. Util_ConvertAddrToVirtAddr passes an address of the image window (0x10000000..0x10FFFFFF) through unchanged, as it does for console RAM, instead of returning NULL.
+(2) In the WebAssembly build a function pointer is a small number (an index into the function table), so a callback kept in compiled-in data (the preview scene layout's callback was 0x23D) looked like a physical RAM address and became 0x8000023D: calling it ran nothing, and the game stopped with exit code 70 when a battle was chosen. HostIsCodeIndex (src/platform/host_range.c; always 0 except in the WebAssembly build) names such numbers and the function returns them unchanged.
+
+--- a/src/util.c
++++ b/src/util.c
+@@ -13,6 sha256=e78e4ea6380a55711ebdf63603896f54c16eb775af16e290916907c24e37d10e @@
+=3
++int HostIsCodeIndex(uintptr_t addr); /* PORT: src/platform/host_range.c */
+=3
+@@ -24,12 sha256=aa5fd0bdc2d925fa127f56d1369b4a890543cd68afd7f19b114d6e40cb7194aa @@
+=3
+-2
++    // PORT: in the WebAssembly build a function pointer kept in compiled-in data (a geo layout's callback) is a small table number, not an address.
++    if (HostIsCodeIndex(addr)) {
++        retaddr = addr;
++        // convert physical (in installed memory range) to virtual.
++    } else if (addr < osMemSize) {
+=4
++        // PORT: data that is part of the native program (a function's static array, a table) lives in the program image, not in console RAM; its
++        // address (0x10000000 .. 0x10FFFFFF, the window the program is linked in) is already a usable address.
++    } else if ((addr >= 0x10000000U) && (addr < 0x11000000U)) {
++        retaddr = addr;
+=3

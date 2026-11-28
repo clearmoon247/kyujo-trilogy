@@ -1,0 +1,16 @@
+diff --git a/tools/native/gen_platform_symbols.py b/tools/native/gen_platform_symbols.py
+index 5e65a0d..d262ea1 100644
+--- a/tools/native/gen_platform_symbols.py
++++ b/tools/native/gen_platform_symbols.py
+@@ -204,7 +204,10 @@ def main():
+     main_image_end = next(sg["vram"] for sg in segs if sg["name"] == "heap")  # end of .bss = start of the heap
+     reloc = symbols.reloc_kinds(objs, set(unresolved), prefix)
+ 
+-    unresolved = [u for u in unresolved if u not in GENERATED_HERE]
++    # Pokemon Stadium Trilogy: names the WebAssembly linker defines itself (newer clang references __indirect_function_table from
++    # every object with an indirect call) are not the game's: a placeholder for them clashes with the linker's own definition.
++    LINKER_DEFINED = {"__indirect_function_table", "__stack_pointer", "__memory_base", "__table_base", "__heap_base", "__data_end", "__dso_handle"}
++    unresolved = [u for u in unresolved if u not in GENERATED_HERE and u not in LINKER_DEFINED]
+     consts, funcs, data, no_value = {}, [], [], []
+     odd_segments, cart_reads, image_aliases, number_consts, overlay_consts = [], {}, {}, [], []
+     overlay_named = set()                                                  # overlay-address symbols that NAMED_SHIFTS turns into aliases

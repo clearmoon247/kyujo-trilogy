@@ -1,0 +1,39 @@
+Pokedex data page (English text, host_loc.c): the name is left aligned in its box instead of starting where the Japanese name did, and the height and weight are printed as one number (e.g. 0.7) ending where the Japanese layout ended, because Latin digits are narrower than the Japanese cells and left a wide gap before the decimal digit.
+
+Pokedex menu (English text, host_loc.c): the second row of the menu beside the list, なきごえ ("cry"), has the same bytes as the move name Growl, and the table (which translates by bytes) showed the move's name, GROWL. The row is now drawn with the text "Cry" for English (HostLocOverride, as the battle command bar does).
+
+Pokedex action menu (English text): the four rows (View data, Cry, View habitat, Quit) are drawn in one letter size, the size the longest of them needs (HostLocFitLike), so they are the same size and spacing.
+
+--- a/src/fragments/pokedex/pokedex.c
++++ b/src/fragments/pokedex/pokedex.c
+@@ -269,6 sha256=1c60303b58e2f9f3d62568e8e971bb9ea62ff65f5da91cf3a45618cbadc35a0c @@
+=3
++    {
++        extern void HostLocOverride(const char* text);
++        extern void HostLocFitLikeIn(const char* text, s32 width);
++        HostLocFitLikeIn("View habitat", 144); /* PORT: English text (host_loc.c): the four rows share one letter size, the one the longest of them needs */
++        if (row == 1) {
++            HostLocOverride("Cry"); /* PORT: English text (host_loc.c): なきごえ is also the name of the move Growl, which the table translates by its bytes */
++        }
++    }
+=3
+@@ -372,6 sha256=e3327a11f1680c2b573c940e1dfa8c315d9dacc4ab376ecb019bd3f2672fe5ee @@
+=3
++    {
++        /* PORT: English text (host_loc.c): Latin digits are narrower than the Japanese cells, so the whole number is printed as one text and ends where the
++         * decimal digit used to end (the unit follows right after it). */
++        extern s32 HostLocRight(s32 right);
++        if (HostLocRight(x + 104)) {
++            Font_Printf(x, y, "%d.%d", tenths / 10, tenths % 10);
++            return;
++        }
++    }
+=3
+@@ -406,6 sha256=595a262147edf2871b9274fd2affc9494eeb6fd979e2eeacac44b82fba65a3a9 @@
+=3
++    {
++        /* PORT: English text (host_loc.c): the name is left aligned in its box (the Japanese name started further right). */
++        extern void HostLocLeft(s32 x);
++        HostLocLeft(x + 18);
++    }
+=3

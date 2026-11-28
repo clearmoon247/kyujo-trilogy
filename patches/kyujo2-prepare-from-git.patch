@@ -1,0 +1,21 @@
+diff --git a/tools/prepare-sources.sh b/tools/prepare-sources.sh
+index 310750c..ffac93f 100755
+--- a/tools/prepare-sources.sh
++++ b/tools/prepare-sources.sh
+@@ -14,10 +14,16 @@ printf '%s  %s\n' "$sha" "other_projects/$rom" | sha1sum -c -
+ # The decomp archive may carry a browser's duplicate-download suffix; either name is accepted, the hash decides.
+ decomp_zip='other_projects/pokestadiumgs-master.zip'
+ [[ -f "$decomp_zip" ]] || decomp_zip='other_projects/pokestadiumgs-master(1).zip'
++# Kyujo Trilogy: the two sources may instead be git checkouts of the same commits, placed by the trilogy's build
++# script (KYUJO2_SOURCES_FROM_GIT=1); it verifies the commit hashes itself before this runs.
++if [[ "${KYUJO2_SOURCES_FROM_GIT:-}" == 1 && -d "$parent/pokestadiumgs-master/.git" && -d source/Kyujo-main ]]; then
++    echo "Using the git checkouts of the decompilation and Kyujo"
++else
+ printf '%s  %s\n' bc655898f627dbd239f3384721aa47c6ba9f51155979091b25a849c2decfc1ff "$decomp_zip" \
+     f8117dbc84077b3604e0789830f0338e0e40b23e53289ccffcd6984447653bc5 'other_projects/Kyujo-main.zip' | sha256sum -c -
+ unzip -nq "$decomp_zip" -d "$parent"
+ unzip -nq 'other_projects/Kyujo-main.zip' -d source
++fi
+ decomp="$root/$parent/pokestadiumgs-master"
+ base="$decomp/baseroms/$region/baserom.z64"
+ if [[ ! -e "$base" ]]; then ln -s "$root/other_projects/$rom" "$base"; fi

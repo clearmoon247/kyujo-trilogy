@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Copyright (C) 2026 Dan B. Cooper -->
+<component type="desktop-application">
+  <id>org.kyujo0.Kyujo</id>
+  <name>Kyujo0</name>
+  <developer id="dev.danbcooper"><name>Dan B. Cooper</name></developer>
+  <summary>Native port of the game; needs your own ROM</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description><p>Kyujo0 runs the game natively. Your own game ROM is required and is not included.</p></description>
+  <launchable type="desktop-id">org.kyujo0.Kyujo.desktop</launchable>
+  <provides><binary>kyujo-flatpak</binary></provides>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.0.0" date="2026-11-21"/></releases>
+</component>

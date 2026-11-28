@@ -1,0 +1,527 @@
+Port patch 0042 - Rev 2 builds compile from C the 33 functions that the decomp has only as Rev 2 assembly, with Rev 2's changes ported
+Why: for us_rev2 the decomp keeps 33 functions as assembly (#pragma GLOBAL_ASM) because Rev 2 changed them and their C is not decompiled
+yet; this port compiles C, not MIPS. Each Rev 2 version was compared with the Rev 1 one instruction by instruction (both read from the
+cartridges), and every difference that changes behaviour is written into the C under VERSION_US_REV2:
+  - model archives moved: PokeIcon_OpenModelArchives (0x919000, 0x8C7000), PokeIcon_OpenModelArchive (0x81D000)
+  - Game Boy: GbCart_IdentifyGame, GbPak_IsPokemonCartridge, GbPak_DetectSupportedCartridgeVariant accept any "POKEMON Y..." title;
+    func_812033F4 / func_81203C58: larger cartridge buffer (0x108000), patch data at +0x7BD000, work areas 0x100000/0x104000, marker word;
+    func_81200AA8: the cartridge is switched off after its banks are loaded; func_8120572C: shutdown goes through the service thread
+  - battle AI: BattleAI_SelectRandomUsableCandidate's random pick
+  - screens: Elite Four room panel, Pikachu reward save screen, trade machine messages (centred), castle/streak/free battle text from the
+    text system (with Rev 2's extra string table 0x11), countdown digits filtered, ranking actors' effect slot, a cleared text buffer,
+    a larger order-select display list buffer
+Unchanged apart from debug prints, addresses or register use (C as is): func_80033230, func_80033264, Vec3f_NormalizeSafe,
+BattleAnim_CalcVectorAtToDm(2), PokeIcon_RenderPreview, PokeIcon_LoadModelTextureForMon, TeamSelection_DrawFrame, FreeBattle_DrawConfirmPanel
+(an unused text measurement), func_81204A84 (same drawing, reorganised). Nothing changes for the first release and Rev 1.
+
+--- a/src/33E30.c
++++ b/src/33E30.c
+@@ -44,7 sha256=d2022cdf0a0a7e0446036864a9e6951dc0cb9e46074d0a93bc6e471c627ff0c2 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -57,7 sha256=9edba5cfcefe71e30fa12e29ab58099e91bf4f16084d3e00e8021e19fbcd5252 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+--- a/src/display_object_textures.c
++++ b/src/display_object_textures.c
+@@ -324,10 sha256=39ce9df248dabbf8a65ab9ab4c61c52e10b82537ea74375097c3d9d69b8aebb6 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
++#if defined(VERSION_US_REV2)
++    // PORT (patch 0042): Rev 2 moved both archives (its rom.yaml: pokemon_models at 0x919000, the bin segment named 8CC000 at
++    // 0x8C7000); its machine code passes these offsets.
++    D_800ABE10.unk_A04.unk_00 = BinArchive_Open(0x919000, NULL, 1, 1);
++    D_800ABE10.unk_A04.unk_04 = BinArchive_Open(0x8C7000, NULL, 1, 1);
++    D_800ABE10.unk_A04.unk_08 = main_pool_alloc(0x28000, 1);
++    return;
++#endif
+=3
+--- a/src/fragments/61/fragment61_2D78B0.c
++++ b/src/fragments/61/fragment61_2D78B0.c
+@@ -428,7 sha256=4f44aeb459f7f06aeff202af358e84ee396045fcb4830677d2dee387c9751e91 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+--- a/src/fragments/battle_engine/battle_engine_343BA0.c
++++ b/src/fragments/battle_engine/battle_engine_343BA0.c
+@@ -119,7 sha256=71461c99ecc7a4ad5e065f9c05a2078fd22069027ff8227da338478e2f937101 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -157,7 sha256=400726aa043f752ecfbaf1be20345035daa7e63612b36f43f82ac4d7b7d753da @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+--- a/src/fragments/battle_engine/battle_engine_361050.c
++++ b/src/fragments/battle_engine/battle_engine_361050.c
+@@ -4032,7 sha256=5395bf14f12fba42bc9bcc2705cf422c95c24beecdbcf599af749cd2adbc1f74 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -4044,9 sha256=3a3ccff3b96a42f0f5777469647801ee496c276f6d42ed761e30f87865d859a4 @@
+=3
++#if defined(VERSION_US_REV2)
++        // PORT (patch 0042): Rev 2's rule (its machine code): only when unk_00 is 2, a pick at or past unk_04[0] is replaced by a
++        // second pick among the unk_04[1] entries that start at unk_01[0].
++        if ((arg0->unk_00 == 2) && (arg0->unk_04[0] - 1 < var_v1)) {
++            var_v1 = arg0->unk_01[0] + BattleAI_RandomBelowInclusive(arg0->unk_04[1] - 1);
++        }
++#else
+=3
++#endif
+=3
+--- a/src/fragments/battle_order_select/battle_order_select.c
++++ b/src/fragments/battle_order_select/battle_order_select.c
+@@ -1250,7 sha256=defab55f0ad87689dc8cdfff016eeb07ebba5f267da783c14185a2ec6fff3f29 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -1258,7 sha256=0a0230e1ce5c985fa2480b929ae77fc2df23fe4f1951612c37381df4770d7541 @@
+=3
++#if defined(VERSION_US_REV2)
++    Gfx_InitDisplayListBuffers(0x18000, 0);                     // PORT (patch 0042): Rev 2's display list buffer is larger
++#else
+=1
++#endif
+=3
+--- a/src/fragments/battle_prep/battle_prep_3A1C30.c
++++ b/src/fragments/battle_prep/battle_prep_3A1C30.c
+@@ -255,7 sha256=02fb8427e4de61bc9027ad73702f4ae3a0669a40a679a763a139837a56bf9da7 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -273,7 sha256=989dedb8cac83254b6c9eeb96e940cec08755dcf852ff3320f9fb9bf287cb787 @@
+=3
++#if defined(VERSION_US_REV2)
++            Text_SetNumberToken(1, gSessionContext.roundOrDemoId);  // PORT (patch 0042): Rev 2 formats this line with the text system
++            BattlePrep_FormatString(sp2C, 0x100, 0x40);
++#else
+=1
++#endif
+=3
+@@ -359,7 sha256=f153991d9bdc1af79be7952e2a11ee4876f8c43348e55df4285f3aef8d07ffcd @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -390,7 sha256=a4d2fdd165860ce33c8f45dbce7cede4d9a0a5bcb878ddc2446312bd553c9309 @@
+=3
++#if defined(VERSION_US_REV2)
++            {
++                char line[0x80];                                // PORT (patch 0042): Rev 2 formats this line with the text system
++                Text_SetNumberToken(1, sp50.unk_02);
++                BattlePrep_FormatString(line, 0x80, 0x40);
++                Font_Printf(arg1->unk_00 + 0x1E, arg1->unk_02 + 0x35, line);
++            }
++#else
+=1
++#endif
+=3
+--- a/src/fragments/free_battle_rules/free_battle_rules.c
++++ b/src/fragments/free_battle_rules/free_battle_rules.c
+@@ -39,7 sha256=d8158ece0deec1de3f735c69b568120d8a9fc633f6d29fb27e1de032a874f2b5 @@
+=3
+-1
++static char** D_84002D68_us_rev2;   // PORT (patch 0042): not padding in Rev 2: string table 0x11 (player and COM names), see FreeBattle_RuleSelectMain
+=3
+@@ -586,7 sha256=aa13a3d71013f78b729776195584971060b585736c38bbee8d136caab6a4b445 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -742,11 sha256=586a4d9f8949043db181f016a7d3c697af3d97503f95b5c4f0abd4295266c3e8 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=4
++#if defined(VERSION_US_REV2)
++    char sp44r2[0x10];
++#endif
+=3
+@@ -754,14 sha256=139e5d0b06316f3f438680a224fd0a509bd0f42646b54353568780fb79333910 @@
+=3
++#if defined(VERSION_US_REV2)
++            Text_SetNumberToken(1, i + 1);                  // PORT (patch 0042): Rev 2 takes "<n>P" from the text system
++            Team_AddTrainer(0, Trainer_Create(i, 0, Text_GetString(sp44r2, 0x10, D_84002D68_us_rev2, 4), Text_GetPlayerLabel(1)));
++#else
+=2
++#endif
+=5
++#if defined(VERSION_US_REV2)
++        temp_v0 = Trainer_Create(-1, 0, Text_GetString(NULL, 0, D_84002D68_us_rev2, 3), Text_GetPlayerLabel(3));
++#else
+=1
++#endif
+=3
+@@ -771,8 sha256=353a8a9f4e9f116a5ed151e9136cf6a9be28f435ee2dbd969ecc1c85f209f51c @@
+=3
++#if defined(VERSION_US_REV2)
++                Text_SetNumberToken(1, i + 1);                  // PORT (patch 0042): Rev 2 takes "<n>P" from the text system
++                Team_AddTrainer(1, Trainer_Create(i, 0, Text_GetString(sp44r2, 0x10, D_84002D68_us_rev2, 4), Text_GetPlayerLabel(1)));
++#else
+=2
++#endif
+=3
+@@ -836,7 sha256=9b487dcf917ee05c931dc4e3d866613c94ff17122bfba0456563fe37ed2e0a16 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -851,6 sha256=e738057d84dfa92d40652f9cfae40bfe141d4e37ce4147e0bdd7a5111cff6336 @@
+=3
++#if defined(VERSION_US_REV2)
++    D_84002D68_us_rev2 = Text_GetStringTable(0x11);
++#endif
+=3
+--- a/src/fragments/gb_tower_emulator/gb_tower_emulator_7F9A0.c
++++ b/src/fragments/gb_tower_emulator/gb_tower_emulator_7F9A0.c
+@@ -1143,7 sha256=2066c6ec357975f825581aac529f703e4236b0731026759a9f0f3c98a1af7a45 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -1161,6 sha256=92b6c34fa7b54737d2bb14e45af3b3802dc93f84c6083bc44e447bae4828ea04 @@
+=3
++#if defined(VERSION_US_REV2)
++  if (bcmp(D_8120DD70, arg0->data, 9) == 0) {   /* PORT (patch 0042): Rev 2 takes any "POKEMON Y..." title as Yellow, before the full checks */
++      return 4;
++  }
++#endif
+=3
+@@ -1179,7 sha256=7498a312523208cd0ff3958f4aef11fd46803bb3d77286a587afc123562605be @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -1331,6 sha256=fba3531b1dd1d943eb86f885389fe51cbd58ab69573753c58d238f596e774cd2 @@
+=3
++#if defined(VERSION_US_REV2)
++                        // PORT (patch 0042): Rev 2 (its machine code) switches the Game Boy cartridge off once its banks are loaded
++                        emu->status &= ~1;
++                        if (osGbpakPower((OSPfs*)&emu->pfs, 0) != 0) {
++                            goto disconnect;
++                        }
++#endif
+=3
+@@ -2075,7 sha256=9f2fcb2a00f45e6f244f76cf921091048d601e9a7a8e10996e44d1f26115e71a @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -2085,7 sha256=63f8cc512070ad3850f6133d25a1db31cb79fa65dede5fad1cf0a26336a41898 @@
+=3
+-1
++#if defined(VERSION_US_REV2)
++    // PORT (patch 0042): Rev 2's cartridge-data buffer (unk_53BC) is 0x108000 bytes, 0x8000 more, and the pool grows with it
++#define GB_EMU_POOL_BYTES 0x206AE8
++#define GB_EMU_ROM_BUFFER_BYTES 0x108000
++#else
++#define GB_EMU_POOL_BYTES 0x1FEAE8
++#define GB_EMU_ROM_BUFFER_BYTES 0x100000
++#endif
++    D_8122B2F8 = main_pool_alloc(GB_EMU_POOL_BYTES, 0);
+=3
+@@ -2139,7 sha256=1346684fe57457f5c48c1daaec0b988d289d884205c42d0ae19c04990bb3f2bb @@
+=3
+-1
++                D_8122B2F4 += GB_EMU_ROM_BUFFER_BYTES;
+=3
+@@ -2214,7 sha256=ccc25333031f15eaa2391092fd09d06486cec84213154feb3678aa3a00368b4e @@
+=3
+-1
++    while ((D_8122B2F4 - (u8*)D_8122B2F8) != GB_EMU_POOL_BYTES) {}
+=3
+@@ -2254,7 sha256=9a454dbf2b24e6595016b6ae8fe3e6a64c42153454d5fb17c850e97be789f2fa @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -2269,19 sha256=48904bfc907d83c12c218a1fe36c88be3bf81e53509b49965e2164d27576224e @@
+=3
+-1
++#if defined(VERSION_US_REV2)
++        // PORT (patch 0042): Rev 2 (its machine code): the data starts 0x3000 earlier, the two work areas are at 0x100000 and 0x104000 of
++        // the (larger, see func_812033F4) buffer, and a marker word is written to the first before each read.
++#define GB_PATCH_DATA_OFFSET 0x7BD000
++#define GB_PATCH_WORK0 0x100000
++#define GB_PATCH_WORK1 0x104000
++#else
++#define GB_PATCH_DATA_OFFSET 0x7C0000
++#define GB_PATCH_WORK0 0xEC000
++#define GB_PATCH_WORK1 0xF0000
++#endif
++        var_s5 = arg0->unk_5D70[3] + GB_PATCH_DATA_OFFSET;
+=3
+-1
++#if defined(VERSION_US_REV2)
++            *(u32*)((u8*)arg0->unk_53BC + GB_PATCH_WORK0) = 0x12345678;
++#endif
++            Dma_WriteChunks((u32)((u8*)arg0->unk_53BC + GB_PATCH_WORK0), var_s5, var_s4[1] + var_s5, 0);
+=2
+-1
++            Yay0_Decompress((u8*)arg0->unk_53BC + GB_PATCH_WORK0, (u8*)arg0->unk_53BC + (sp58 << 14));
+=2
+-3
++                    Dma_WriteChunks((u32)((u8*)arg0->unk_53BC + GB_PATCH_WORK1), var_s5, var_s4[0] + var_s5, 0);
++                    Yay0_Decompress((u8*)arg0->unk_53BC + GB_PATCH_WORK1, (u8*)arg0->unk_53BC + GB_PATCH_WORK0);
++                    var_v1 = (u8*)arg0->unk_53BC + GB_PATCH_WORK0;
+=3
+@@ -2663,7 sha256=dc5534c2ab8fec7b53a6e1cb8a6d58d46dd861913713a2019c3913c23ffd18e6 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -2974,7 sha256=429ed6562be09aa5caf9ccd245511999f3d5138541a04040774c855b8144a1c2 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -3138,10 sha256=6c90c72da27593155321bc8ced76f89097e7ebe4ac61388ea8775c04451c14fa @@
+=3
++#if defined(VERSION_US_REV2)
++                // PORT (patch 0042): Rev 2 (its machine code) has the Game Pak service thread switch the cartridge off (its request 4) and
++                // waits for it, instead of marking the save RAM banks
++                emu->unk_5DC7 = 4;
++                osSendMesg(&gGbPakServiceQueue, emu, OS_MESG_BLOCK);
++                while (emu->unk_5DC8 != 0) {}
++#else
+=4
++#endif
+=3
+--- a/src/fragments/gym_leader_castle/gym_leader_castle.c
++++ b/src/fragments/gym_leader_castle/gym_leader_castle.c
+@@ -401,7 sha256=7919f0151df984a9c3eac3d784373f1cdbbe4cfa9010ffcf9e25622f4ba765dc @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -423,8 sha256=95b0e4579cddd1aafae0fe03bef2ac46bf11c9fe772911c6583b0abf71208200 @@
+=3
++#if defined(VERSION_US_REV2)
++    // PORT (patch 0042): Rev 2 draws the panel 32 pixels further left and 32 wider, its text centred in it.
++    Gfx_DrawTexturedRectClipped(314, 372, 16, 76, 0, 0, 0x400, 0x400, 0);
++    Gfx_DrawTexturedRectClipped(330, 372, 140, 76, 480, 0, 0, 0x400, 0);
++#else
+=2
++#endif
+=3
+@@ -442,7 sha256=66b8ca44d77f1638604002c0023b128408c3c751c23df8dbf2458da05b5d59c0 @@
+=3
++#if defined(VERSION_US_REV2)
++    Font_Printf(314 + (156 - Font_MeasureTextExtent(16, 0, string)) / 2, 406, string);
++#else
+=1
++#endif
+=3
+--- a/src/fragments/minigame_actor_framework/minigame_actor_framework_11BF90.c
++++ b/src/fragments/minigame_actor_framework/minigame_actor_framework_11BF90.c
+@@ -6,7 sha256=edaa14a962b3794e1d5701d01fed9a1c8d1e7ce3de80d50a88c4853af227fb87 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -22,6 sha256=d0bc32a3419a3540eca4680efdb476ddc558e3ea4aee94b04c1074e76ea11cbf @@
+=3
++#if defined(VERSION_US_REV2)
++        ptr->unk_000.effectSlot = 0xFF;                         // PORT (patch 0042): Rev 2 disables the effect slot of these actors
++#endif
+=3
+--- a/src/fragments/particle_data_library/particle_data_library_258080.c
++++ b/src/fragments/particle_data_library/particle_data_library_258080.c
+@@ -235,7 sha256=269ade0464e9d40b69ec78a76977c7b375deaca14698ac410f3fcc8634ea10a1 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -266,6 sha256=7fdd83c9d5aafe628ee7fb4b1d7a4c8f3176d594e8e0d59f337f7578f8cc419b @@
+=3
++#if defined(VERSION_US_REV2)
++        bzero(D_81004BB8, 0x1E);                                // PORT (patch 0042): Rev 2 clears the buffer first
++#endif
+=3
+--- a/src/fragments/pikachu_reward/pikachu_reward.c
++++ b/src/fragments/pikachu_reward/pikachu_reward.c
+@@ -604,7 sha256=33df20830f9cafec987f60257d4d37536bacf408e7b4cba93249a6c5047a2730 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -625,19 sha256=a199d798d7b21ebba89e0bad445397a164d643e77dcbece052f7906ca7202e63 @@
+=3
++#if defined(VERSION_US_REV2)
++        // PORT (patch 0042): Rev 2 centres these lines in their boxes (its machine code) and moves line 0x13 down 8 pixels
++        Font_Printf(0x4C + (0xA8 - Font_MeasureTextExtent(0, 0, Text_GetString(NULL, 0, D_83202020, 0x12))) / 2, 0x70,
++                    Text_GetString(NULL, 0, D_83202020, 0x12));
++#else
+=1
++#endif
+=3
++#if defined(VERSION_US_REV2)
++        Font_Printf(0x40, 0x8C, Text_GetString(NULL, 0, D_83202020, 0x13));
++#else
+=1
++#endif
+=4
++#if defined(VERSION_US_REV2)
++            Font_Printf(0x30 + (0xE0 - Font_MeasureTextExtent(0, 0, Text_GetString(NULL, 0, D_83202020, 0x14))) / 2, 0x64,
++                        Text_GetString(NULL, 0, D_83202020, 0x14));
++#else
+=1
++#endif
+=2
++#if defined(VERSION_US_REV2)
++            Font_Printf(0x30 + (0xE0 - Font_MeasureTextExtent(0, 0, Text_GetString(NULL, 0, D_83202020, 0x15))) / 2, 0x5C,
++                        Text_GetString(NULL, 0, D_83202020, 0x15));
++#else
+=1
++#endif
+=3
+--- a/src/fragments/trade_machine/trade_machine_291D60.c
++++ b/src/fragments/trade_machine/trade_machine_291D60.c
+@@ -428,7 sha256=6354f093bbe10296f61982646563a17e74b2ab2f65cdf6591f2be384971fe19a @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -484,9 sha256=b0e1849099ee1c77c3a79ed07732d1ea4f0eaaeefa90de54261997c8c709a6e8 @@
+=3
++#if defined(VERSION_US_REV2)
++            // PORT (patch 0042): Rev 2 prints the number's label from the text system, in one line with the number
++            Font_Printf(var_s0->unk_00 + 0xA, var_s0->unk_02 + 0x4A, "%s%03d", Text_GetString(NULL, 0, D_82F13B74, 0x16),
++                        temp_s3->unk_00);
++#else
+=3
++#endif
+=3
+@@ -638,11 sha256=8bf9fd19ed379736c2091ec64706c83630f8e796493351561521a8e34e35b920 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=2
++// PORT (patch 0042): Rev 2 centres the lines of this message in its box (its machine code); the first release and Rev 1 print them at
++// fixed positions.
++#if defined(VERSION_US_REV2)
++#define TRADE_MSG_X(fixed, text) (0x74 + (0x198 - Font_MeasureTextExtent(0, 0, (text))) / 2)
++#else
++#define TRADE_MSG_X(fixed, text) (fixed)
++#endif
+=2
++    char* msg;
+=3
+@@ -668,7 sha256=15ac16515914707dc79d46a88b61220c12e1c77b26cae9b0806ba52f91e1ad51 @@
+=3
+-1
++            msg = Text_GetString(NULL, 0, gTradeStrings, 0x1F);
++            Font_Printf(TRADE_MSG_X(0xEC, msg), 0xA8, msg);
+=3
+@@ -677,16 sha256=9a1f30f2e90e6ab306cbcc68425e2029714f417a09c109d77e7502b74456ca9c @@
+=3
+-3
++            msg = (char*)U64_NOP(U64_NOP(U64_NOP(
++                            U64_NOP(Text_GetString((char*)U64_NOP(sp38), sizeof(sp38), gTradeStrings, 0x20)))));
++            Font_Printf(TRADE_MSG_X(0xB0, msg), 0x90, msg);
+=6
+-1
++            msg = Text_GetString(NULL, 0, gTradeStrings, 0x21);
++            Font_Printf(TRADE_MSG_X(0x80, msg), 0x90, msg);
+=3
+@@ -696,7 sha256=90df6e90e2d4587cd05937c06138f0ff80d4bedd47152859f8f2a3bd99395f7d @@
+=3
+-1
++        msg = Text_GetString(NULL, 0, gTradeStrings, 0x22);
++        Font_Printf(TRADE_MSG_X(0x80, msg), 0xF0, msg);
+=3
+--- a/src/fragments/widget_toolkit/widget_toolkit_1.c
++++ b/src/fragments/widget_toolkit/widget_toolkit_1.c
+@@ -105,7 sha256=d77610263207a1c67da8822559f9ceee3aab05c581abc4d32c939789849b5f43 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -165,6 sha256=f51997055b0783cc3113bc5e56d7dc5dee7b110679a5db512816c77395eafa0c @@
+=3
++#if defined(VERSION_US_REV2)
++        gDPSetTextureFilter(&temp_v0[4], G_TF_BILERP);           // PORT (patch 0042): Rev 2 draws the countdown digits filtered
++        temp_v0++;
++#endif
+=3
+--- a/src/gb_tower.c
++++ b/src/gb_tower.c
+@@ -108,7 sha256=6b85cb8398b8ea63da87df4524e54d916181fd917e7d7c6de560d044fa55c8e7 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -132,9 sha256=f61701fe67727e987e9b5f859b9359712d8892c32a2841dde6ed26f41e7d0fc3 @@
+=3
++#if defined(VERSION_US_REV2)
++        {
++            // PORT (patch 0042): Rev 2 accepts any title starting "POKEMON Y" (its machine code: a copy cut after 9 characters)
++            char title[16];
++            HAL_Strcpy(title, (char*)header->game_title);
++            title[9] = '\0';
++            if (HAL_Strcmp(title, "POKEMON Y") == 0) {
++                return 1;
++            }
++        }
++#else
+=3
++#endif
+=3
+--- a/src/poke_icon.c
++++ b/src/poke_icon.c
+@@ -432,11 sha256=78642ea95317be32e078252e4db63c72783c93df6a655cd7d61a45788db5d48c @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
++#if defined(VERSION_US_REV2)
++    D_800ABE10.unk_A04.unk_10 = BinArchive_Open(0x81D000, NULL, 1, 1);     // PORT (patch 0042): Rev 2 moved this archive (its machine code)
++#else
+=1
++#endif
+=3
+@@ -451,7 sha256=1f6da3cdaf1ae9f4366d23f19113443bd54663ee1c5a4bd82736de1a6caecaee @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -689,7 sha256=6cb8e7375a4757e26291a8316025785557ac392bc63de04edded7b46d51650c0 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+--- a/src/pokemon_stats.c
++++ b/src/pokemon_stats.c
+@@ -619,7 sha256=282ad39da8766c35355d6c1c6918a253b1c4237fe03337a035b1122ee2333f62 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3
+@@ -660,7 sha256=0542b00f1dd0da7c6277b34185e6f8564c46a421d46664e31154afd330bc2579 @@
+=3
++#if defined(VERSION_US_REV2)
++            } else if ((sp28.game_title[9] = '\x0', HAL_Strcmp(&sp28.game_title[8], "Y") == 0)) {  // PORT (patch 0042): Rev 2 checks the first letter only
++#else
+=1
++#endif
+=3
+--- a/src/vector_math.c
++++ b/src/vector_math.c
+@@ -73,7 sha256=867a4731ab6cdd52ceeb849b7b47ab1a5634d5739fafd03698e603dc9ec8e047 @@
+=3
+-1
++#if 0 && defined(VERSION_US_REV2) // PORT (patch 0042): C also for Rev 2, with Rev 2's changes (read from its machine code) under VERSION_US_REV2
+=3

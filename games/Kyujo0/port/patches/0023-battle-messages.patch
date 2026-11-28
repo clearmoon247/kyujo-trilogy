@@ -1,0 +1,176 @@
+Battle messages and captions (English text, host_loc.c): the message is revealed one character a frame from a 64-byte buffer, so the part shown is never a text of the table: it appeared in Japanese and flipped to English only when complete, and its wrapping was not fitted. Now the finished message is translated once where it is built (BattleMessage_ShowForSide, ActivePokemon_ShowCaption), the reveal moves one byte per letter for English, and the two boxes that draw the revealed part (BattleMessage_DrawBox, BattleHud_DrawCaptionBox) tell host_loc the box width and the whole text (which follows the shown text in the same struct) so the line breaks are chosen for the whole message and do not move while it is revealed.
+The messages are built from a template of the table ("%s used %s!") and arguments that are table texts too (names of Pokemon and moves), so the two formatters (Battle_SimpleStringFormat, BattleMessage_Format) now take the English template and English arguments, and stop at 62 bytes because the buffers they fill hold 64.
+Pokemon rows of the battle's Pokemon menus (English text): the level number is drawn right before the name, so "L50LAPRAS" ran together; the name is now centred between the level number and the status icon (BattleMenu_DrawSwitchPanelEntry, BattleMenu_DrawRosterMemberDetails). Japanese layout untouched.
+
+Pokemon names in the battle (English text): the name in the info box (BattleHud_DrawMonInfoBox, and the trainer label boxes) and the acting Pokemon's name (BattleHud_DrawActingPokemonNickname) were placed from the Japanese width (half the bytes times a constant), so a long English name such as "Exeggutor" started too far right and stuck out of its box. They are now announced with their box (HostLocBox) and centred in it by Font_Printf.
+
+
+Move names and Pokemon names in the battle menus (English text): the four move names of the move panel are placed against their buttons (the top and the left name end at theirs, the right and the bottom name start at theirs) instead of from the Japanese width, which let the left name run into its button; all four use the one letter size the longest move name needs in the narrowest place (HostLocMoveSlot). The names of the Pokemon rows start a space after the level number (left aligned, HostLocMoveSlot; the panel is too narrow for the longest names, which run a little past the status icon's place), and the names of the Pokemon in the battle (info box, acting Pokemon, rows) take the size of every Pokemon name (HostLocNameField).
+
+--- a/src/fragments/battle/message.c
++++ b/src/fragments/battle/message.c
+@@ -11,6 sha256=ae7bc219250d2fc945a124046a7dc9310a7d061a690c3b12c35d0674abfd310a @@
+=3
++extern s32 host_loc_active(void);
++extern const char* HostLocBattleText2(const char* s, const char* kind);
+=3
+@@ -186,15 sha256=47b55ccd42d33bea86e01f077e0e93680a492092026c67adc57cc1cb9e02b7bc @@
+=3
++    if (host_loc_active()) {
++        fmt = (s8*)HostLocBattleText2((const char*)fmt, "btl"); /* PORT: English text: the template of the table */
++    }
+=3
++            if (len >= 62 && host_loc_active()) {
++                break;
++            }
+=5
+-1
++                if (host_loc_active()) {
++                    src = (s8*)HostLocBattleText2((const char*)src, "arg"); /* PORT: English name */
++                }
++                while ((*src != 0) && (len < 62 || !host_loc_active())) { /* PORT: English text can be longer: the buffers hold 64 bytes */
+=3
+@@ -221,15 sha256=08ade2d3315683a5d65f4c425b2f05b3c06e0bb9d917a63a1da34a8ef53e885e @@
+=3
++    if (host_loc_active()) {
++        fmt = (s8*)HostLocBattleText2((const char*)fmt, "btl"); /* PORT: English text: the template of the table */
++    }
+=3
++            if (len >= 62 && host_loc_active()) {
++                break;
++            }
+=5
+-1
++                if (host_loc_active()) {
++                    src = (s8*)HostLocBattleText2((const char*)src, "arg"); /* PORT: English name */
++                }
++                while ((*src != 0) && (len < 62 || !host_loc_active())) { /* PORT: English text can be longer: the buffers hold 64 bytes */
+=3
+@@ -258,6 sha256=81e9dfe9701a3610891ab0b49b16657f7c060fd58fa236f1ad5974f30aa36210 @@
+=3
++    {
++        extern s32 HostLocBattleMessage(char* text, s32 cap); /* PORT: English text (host_loc.c): the finished message is translated here, once */
++        HostLocBattleMessage((char*)gBattleMessageQueues->fullText, 64);
++    }
+=3
+@@ -283,7 sha256=652c249b73d5ea93801460b883d569e044adbdc81b075b9483ee08bbe0931490 @@
+=3
+-1
++    if (((c >= 0x21) && (c < 0x40)) || (c >= 0x21 && host_loc_active()))   /* PORT: English letters are one byte */
+=3
+@@ -353,6 sha256=1b0bc1a54378b2835ab09ff130f20bc59c3c0c6c70510446d152dfb4ea0f0016 @@
+=3
++    {
++        extern s32 HostLocBattleMessage(char* text, s32 cap); /* PORT: English text (host_loc.c) */
++        HostLocBattleMessage((char*)arg0->captionState.fullText, 64);
++    }
+=3
+@@ -375,7 sha256=a318003b559b4e4fdb2dbf309e55b49eb6fc0f0aa7a51f71a821e6a65ee18558 @@
+=3
+-1
++        if (((c > 0x20) && (c < 0x40)) || (c > 0x20 && host_loc_active())) {   /* PORT: English letters are one byte */
+=3
+--- a/src/fragments/battle/menu_panels.c
++++ b/src/fragments/battle/menu_panels.c
+@@ -139,6 sha256=5136277997a3d74c8ff132f9929f37013bc02eb99200c241b63a46f98d89ceeb @@
+=3
++/* PORT: English text (host_loc.c): the place of a move name next to its button, see HostLocMoveSlot. */
++extern s32 host_loc_active(void);
++extern void HostLocMoveSlot(s32 right, s32 edge, s32 avail, s32 fit);
++#define MOVE_SLOT(right, edge, avail) do { if (host_loc_active()) HostLocMoveSlot((right), arg1 + (edge), (avail), 70); } while (0)
+=3
+@@ -261,25 sha256=be9bcec6134e89e194595d7d73725b14ba0d69f34ed7151af4868b2af338cc39 @@
+=3
+-1
++        /* PORT: English text (host_loc.c): the names are laid out against their buttons instead of from the Japanese width: the top and the left name end at their
++         * button, the right and the bottom name start at theirs, and all four have the letter size the longest move name needs in the narrowest of the four places */
++        if (runtime->moves[0] && (runtime->moves[0] < 166)) { MOVE_SLOT(1, 89, 85); BattleHud_DrawTextCentered(arg1 + 90, arg2 + 4, D_8006A9D4[runtime->moves[0] - 1].name); }
+=1
++            MOVE_SLOT(0, 126, 70);
+=3
++            MOVE_SLOT(0, 112, 84);
+=3
++            MOVE_SLOT(1, 74, 70);
+=3
+-1
++        /* PORT: English text (host_loc.c): the names are laid out against their buttons instead of from the Japanese width: the top and the left name end at their
++         * button, the right and the bottom name start at theirs, and all four have the letter size the longest move name needs in the narrowest of the four places */
++        if (runtime->moves[0] && (runtime->moves[0] < 166)) { MOVE_SLOT(1, 89, 85); BattleHud_DrawTextCentered(arg1 + 90, arg2 + 4, D_8006A9D4[runtime->moves[0] - 1].name); }
+=1
++            MOVE_SLOT(0, 126, 70);
+=3
++            MOVE_SLOT(0, 112, 84);
+=3
++            MOVE_SLOT(1, 74, 70);
+=3
+@@ -401,7 sha256=7a4fec393c483be75e2a8bceb0e6ac10c0cb3a91c502394ac386190d0adfebd3 @@
+=3
+-1
++    {
++        extern s32 host_loc_active(void);
++        /* PORT: English text: Latin letters start at the cell edge, the level number ends right before it, so the name starts a little further right */
++        extern void HostLocBox(s32 x, s32 width);
++        extern void HostLocNameField(void);
++        extern void HostLocMoveSlot(s32 right, s32 edge, s32 avail, s32 fit);
++        if (host_loc_active()) { HostLocMoveSlot(0, arg2 + 28, 46, 46); HostLocNameField(); } /* PORT: starts a space after the level number, in the size of every Pokemon name (the longest ones run a little past the status icon's place) */
++        Font_Printf(arg2 + 24, arg3 + 2, arg1->nickname);
++    }
+=3
+@@ -445,7 sha256=339b1b2d8f88a46b2b2bb6d1bd07742a438b1ebc69c3b1f5afc2fb47d7e64408 @@
+=3
+-1
++    {
++        extern s32 host_loc_active(void);
++        extern void HostLocBox(s32 x, s32 width);
++        extern void HostLocNameField(void);
++        extern void HostLocMoveSlot(s32 right, s32 edge, s32 avail, s32 fit);
++        if (host_loc_active()) { HostLocMoveSlot(0, x + 28, 46, 46); HostLocNameField(); }
++        Font_Printf(x + 24, y + 2, mon->nickname); /* PORT: English text (see BattleMenu_DrawSwitchPanelEntry) */
++    }
+=3
+@@ -704,6 sha256=4c08da7e99ab1e85aa31b561447241239f213fdf9d7edd3d688b699666843722 @@
+=3
++    {
++        extern s32 HostLocBattleText(const char* shown, const char* full, s32 width);
++        HostLocBattleText((const char*)arg3, (const char*)arg3 + 64, 218); /* PORT: English text: the full text follows the shown text (64 bytes each) */
++    }
+=3
+@@ -736,6 sha256=4c08da7e99ab1e85aa31b561447241239f213fdf9d7edd3d688b699666843722 @@
+=3
++    {
++        extern s32 HostLocBattleText(const char* shown, const char* full, s32 width);
++        HostLocBattleText((const char*)arg3, (const char*)arg3 + 64, 180); /* PORT: English text: the full text follows the shown text (64 bytes each) */
++    }
+=3
+@@ -815,6 sha256=70181eead2ea73523332f8754dc361e50d45ce63fca35104711b25d309e6c8e0 @@
+=3
++    {
++        extern void HostLocBox(s32 x, s32 width);
++        extern void HostLocNameField(void);
++        HostLocBox(154 - 70, 140); /* PORT: English text (host_loc.c): centred on the same point as the Japanese name */
++        HostLocNameField(); /* in the size of every Pokemon name */
++    }
+=3
+--- a/src/fragments/battle/hud_mon_info.c
++++ b/src/fragments/battle/hud_mon_info.c
+@@ -125,6 sha256=7b5a666e220a7b3bdaee648c934848ad70281b6dde3e55b7246fb7e3482249c3 @@
+=3
++    {
++        extern void HostLocBox(s32 x, s32 width);
++        HostLocBox(arg0 + 2, 66); /* PORT: English text (host_loc.c): the name is centred in its 70-pixel box, as the Japanese one is */
++    }
+=3
+@@ -159,6 sha256=d2f6a2cea0fce5e56cf3374f1d7c2428a765401d66b074b60529f2eb912c1854 @@
+=3
++        {
++            extern void HostLocBox(s32 x, s32 width);
++            HostLocBox(arg0 + 2, 66); /* PORT: English text (host_loc.c): centred in the box */
++        }
+=3
+@@ -214,6 sha256=6517d2b42fc551283005c8025dc57cca104b8fd2853c766a5da848890c9463de @@
+=3
++    {
++        extern void HostLocBox(s32 x, s32 width);
++        { extern void HostLocNameField(void); HostLocNameField(); } HostLocBox(arg3 + 2, 66); /* PORT: English text (host_loc.c): the name is centred in its box (an English name was drawn from a position meant for the Japanese width, so a long one stuck out to the right) */
++    }
+=3
