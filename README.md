@@ -7,7 +7,7 @@ One unified native application for all three Pokémon Stadium N64 games (includi
 
 | Game Pak (left to right) | Port (bundled in `games/`) | Game file it needs (`.z64`, `.n64`, or `.v64`) |
 |---|---|---|
-| Pokémon Stadium 0 — Japan exclusive, played in English | `games/Kyujo0` | Pokémon Stadium (Japan) |
+| Pokémon Stadium 0 — Japan exclusive, playable in English | `games/Kyujo0` | Pokémon Stadium (Japan) |
 | Pokémon Stadium | `games/Kyujo` | Pokémon Stadium (USA) — **Rev 0, Rev 1, or Rev 2** |
 | Pokémon Stadium 2 | `games/kyujo2` | Pokémon Stadium 2 (USA) |
 
