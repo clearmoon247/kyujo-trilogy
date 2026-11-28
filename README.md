@@ -3,7 +3,7 @@
 
 # Pokémon Stadium Trilogy
 
-One unified native application for all three Pokémon Stadium N64 games on **Windows, Linux, Android, and Nintendo Switch**, played from **your own game files**:
+One unified native application for all three Pokémon Stadium N64 games (including an English translation for the original Japanese-only release Pokemon Stadium 0) on **Windows, Linux, Android, and Nintendo Switch**, played from **your own game files**:
 
 | Game Pak (left to right) | Port (bundled in `games/`) | Game file it needs (`.z64`, `.n64`, or `.v64`) |
 |---|---|---|
